@@ -1,8 +1,10 @@
 """Ingest resilience: retries, and carrying failed chains forward from the previous snapshot."""
 import json
 import shutil
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -57,6 +59,9 @@ def test_failed_chains_are_carried_forward(previous, tmp_path, monkeypatch):
         raise RuntimeError("no Stores file published")
 
     monkeypatch.setattr(ingest, "_scrape", scraper_down)
+    # CI doesn't install the scraper (requirements-ingest.txt); run() only needs its file-type names
+    file_types = SimpleNamespace(**{n: SimpleNamespace(name=n) for n in ("STORE_FILE", "PRICE_FULL_FILE", "PROMO_FULL_FILE")})
+    monkeypatch.setitem(sys.modules, "il_supermarket_scarper", SimpleNamespace(FileTypesFilters=file_types))
     meta = ingest.run(tmp_path / "out", previous=previous)
 
     prev_meta = json.loads((previous / "meta.json").read_text(encoding="utf-8"))
