@@ -145,7 +145,9 @@ Handling the messy data:
 - **Cities:** Hebrew spellings or CBS codes, resolved against the official CBS locality table.
 - **Timestamps:** Israel local time in file names, converted to UTC.
 - **Promotions:** ₪0.01 gift coupons are filtered out.
-- **Servers:** flaky FTP, handled with retries.
+- **Servers:** flaky FTP, handled with retries (3 attempts per chain) and a second ingest run at 13:15 UTC. A chain
+  that still fails is carried forward from the previous snapshot for up to 7 days, marked `carried_from` in
+  `meta.json`, and the freshness monitor still flags it as stale.
 
 A `gpt-5-mini` pass added English names, brands and categories for all products for about $0.50, cached by
 barcode.
