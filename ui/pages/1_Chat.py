@@ -8,7 +8,7 @@ from app.config import settings
 from app.evals.human import save_judge_feedback
 from components import role
 from lib import eval_badges, session_id, setup, track, user_key
-from render import render_chart, render_queries
+from render import render_chart, render_details, render_queries
 
 setup("Chat with the agent", "💬")
 
@@ -30,6 +30,19 @@ def is_hebrew(text: str) -> bool:
 def bubble(text: str) -> None:
     css = "rtl" if is_hebrew(text) else ""
     st.markdown(f"<div class='{css}'>\n\n{text}\n\n</div>", unsafe_allow_html=True)
+
+
+def short_text(trace: dict) -> str:
+    """What the bubble shows: just the headline. The full markdown (with details) stays in the
+    message content so it goes back to the agent as history."""
+    return (trace.get("analysis") or {}).get("headline") or trace["answer"]
+
+
+def render_answer(trace: dict) -> None:
+    bubble(short_text(trace))
+    render_chart(trace)
+    render_details(trace)
+    render_queries(trace)
 
 
 def short_sql(sql: str, n: int = 70) -> str:
@@ -159,10 +172,10 @@ chat_col, card_col = st.columns([3, 2], gap="large")
 with chat_col:
     for m in st.session_state.messages:
         with st.chat_message(m["role"]):
-            bubble(m["content"])
             if m.get("trace"):
-                render_chart(m["trace"])
-                render_queries(m["trace"])
+                render_answer(m["trace"])
+            else:
+                bubble(m["content"])
 
     prompt = st.chat_input("Ask an analytical question…") or clicked
     if prompt:
@@ -176,9 +189,7 @@ with chat_col:
             track("chat_question", page="Chat", trace_id=res["id"] if res else None, answered=bool(res),
                   lang="he" if is_hebrew(prompt) else "en", suggested=bool(clicked), turn=len(history) // 2 + 1)
             if res:
-                bubble(res["answer"])
-                render_chart(res)
-                render_queries(res)
+                render_answer(res)
                 st.session_state.messages.append({"role": "assistant", "content": res["answer"], "trace": res})
 
     last = next((m for m in reversed(st.session_state.messages) if m.get("trace")), None)

@@ -1,4 +1,4 @@
-from app.analyst.answer import Answer, render_markdown
+from app.analyst.answer import Answer, render_details_markdown, render_markdown
 from app.analyst.semantic import get_semantic
 from app.analyst.sim import run_sim
 
@@ -37,6 +37,16 @@ def test_render_and_sim():
     assert r.answer and not r.answer["declined"] and r.queries[0]["error"] is None
     assert all(c["query_id"] == "q1" for c in r.answer["claims"])
     assert run_sim("tell me a joke", "a1").answer["declined"]
+
+
+def test_details_split_from_headline():
+    a = Answer(headline="X is cheapest.", claims=[], method="m", assumptions=["a"], caveats=["c"], chart=None,
+               declined=False)
+    details = render_details_markdown(a)
+    assert "X is cheapest." not in details and "Method" in details and "Caveats" in details
+    assert render_markdown(a) == "X is cheapest.\n\n" + details
+    declined = a.model_copy(update={"declined": True, "assumptions": [], "caveats": []})
+    assert render_details_markdown(declined) == "" and render_markdown(declined) == "X is cheapest."
 
 
 def test_sql_str_quotes_apostrophes():

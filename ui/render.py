@@ -6,7 +6,21 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from app.analyst.answer import render_details_markdown
 from lib import base_layout, ink, series
+
+
+def render_details(trace: dict) -> None:
+    """Claims, method, assumptions and caveats in a collapsed section under the headline."""
+    analysis = trace.get("analysis") or {}
+    if not analysis or analysis.get("declined"):
+        return
+    he = trace.get("language") == "he"
+    details = render_details_markdown(analysis, he=he)
+    if not details:
+        return
+    with st.expander("פרטים" if he else "Details", expanded=False):
+        st.markdown(f"<div class='{'rtl' if he else ''}'>\n\n{details}\n\n</div>", unsafe_allow_html=True)
 
 
 def render_chart(trace: dict, key: str = "") -> None:

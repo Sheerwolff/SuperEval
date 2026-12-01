@@ -34,9 +34,18 @@ class Answer(BaseModel):
 
 
 def render_markdown(a: Answer | dict, he: bool = False) -> str:
-    """Plain-language rendering shown in chat (the structured form stays in the trace)."""
+    """Full plain-language rendering: the headline, then the details. This is what goes into the
+    trace and the chat history, so follow-up questions can see the details."""
     a = a if isinstance(a, dict) else a.model_dump()
-    parts = [a["headline"]]
+    details = render_details_markdown(a, he)
+    return a["headline"] + ("\n\n" + details if details else "")
+
+
+def render_details_markdown(a: Answer | dict, he: bool = False) -> str:
+    """Everything except the headline: claims, method, assumptions and caveats ("" if none).
+    The chat shows this in a collapsed Details section under the headline."""
+    a = a if isinstance(a, dict) else a.model_dump()
+    parts = []
     if a.get("claims") and not a.get("declined"):
         parts.append("\n".join(f"- {c['text']}" for c in a["claims"]))
     labels = ("שיטה", "הנחות", "הסתייגויות") if he else ("Method", "Assumptions", "Caveats")
