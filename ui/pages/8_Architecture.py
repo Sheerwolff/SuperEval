@@ -1,8 +1,9 @@
 import streamlit as st
 
-from lib import setup
+from lib import palette, setup
 
 setup("Architecture", "🧭")
+P = palette()
 st.markdown("## 🧭 How it's built, and why")
 st.caption("Purpose → failure modes → success criteria → evals. Every check on this site exists because of a specific "
            "way an analysis, or the judge grading it, can go wrong.")
@@ -11,9 +12,9 @@ st.graphviz_chart(
     """
 digraph G {
   rankdir=TB; bgcolor="transparent"; nodesep=0.35; ranksep=0.45;
-  node [shape=box, style="rounded,filled", fillcolor="#fbe7a1", color="#a2810b", penwidth=1.5,
-        fontcolor="#0d3c68", fontname="Segoe UI", fontsize=11, margin="0.2,0.08"];
-  edge [color="#ee9649", fontcolor="#b65e11", fontname="Segoe UI", fontsize=9];
+  node [shape=box, style="filled", fillcolor="@SURFACE", color="@INK", penwidth=1.2,
+        fontcolor="@INK", fontname="IBM Plex Mono, Consolas, monospace", fontsize=10, margin="0.2,0.08"];
+  edge [color="@MUTED", fontcolor="@MUTED", fontname="IBM Plex Mono, Consolas, monospace", fontsize=9];
   gov   [label="8 chains' XML feeds\\n(Price Transparency law)"];
   sem   [label="Semantic layer (DuckDB, read-only)\\nstores · products · prices · promos\\ncanonical metric macros"];
   user  [label="Chat visitors · synthetic traffic"];
@@ -47,7 +48,7 @@ digraph G {
   fb -> jv;
   l1 -> db; judge -> db; db -> mon -> db;
 }
-""",
+""".replace("@SURFACE", P["surface"]).replace("@INK", P["ink"]).replace("@MUTED", P["muted"]),
     use_container_width=True,
 )
 

@@ -8,6 +8,7 @@ setup("Home", "🛒")
 st.markdown(
     """
 <div class="hero">
+<div class="kicker">Agent evals · Israeli grocery prices</div>
 <h1>SuperEval</h1>
 <p><b>Production-grade evals for an AI agent answering questions about <a href="https://www.gov.il/he/pages/cpfta_prices_regulations" target="_blank">Israeli supermarket prices</a>.</b></p>
 </div>

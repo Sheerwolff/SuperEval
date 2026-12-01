@@ -3,7 +3,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from app.data.catalog import get_catalog
-from lib import base_layout, ink, mode, series, setup
+from lib import RECEIPT, base_layout, ink, mode, series, setup
 
 setup("Price explorer", "🧺")
 st.markdown("## 🧺 Price explorer")
@@ -110,9 +110,8 @@ else:
     piv = piv[piv.mean().sort_values().index]
     n = n[piv.columns]
     lim = max(0.05, float(piv.abs().max().max()))
-    dark = mode() == "dark"
-    neutral = "#383835" if dark else "#f0efec"
-    scale = [[0, "#104281" if not dark else "#5598e7"], [0.5, neutral], [1, "#b42828" if not dark else "#e66767"]]
+    p = RECEIPT[mode()]  # cheaper than the city median = green, pricier = stamp red
+    scale = [[0, p["green"]], [0.5, p["surface"]], [1, p["red"]]]
     fig = go.Figure(go.Heatmap(
         z=piv.values, x=piv.columns, y=piv.index, zmin=-lim, zmax=lim, colorscale=scale, xgap=2, ygap=2,
         customdata=n.values, colorbar=dict(tickformat="+.0%", title=None, thickness=10),

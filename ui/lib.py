@@ -19,17 +19,26 @@ from app.config import settings  # noqa: E402
 from app.db import init_db, utcnow  # noqa: E402
 from app.monitor.aggregates import METRIC_LABELS, load_evals, load_traces, metric_value, timeseries  # noqa: E402
 
-# Reference palette (validated categorical order; status colors reserved for state).
-# Dark mode uses the same hues stepped for the dark surface, not an automatic flip.
-_SERIES = {  # project palette: blue (text-500), orange (secondary-500), red (accent-500), gold (primary-600)
-    "light": {"v1": "#1c83e3", "v2": "#e97816", "v3": "#bf980d", "all": "#1c83e3"},
-    "dark": {"v1": "#499ce9", "v2": "#ee9344", "v3": "#f2cb40", "all": "#499ce9"},
+# "Receipt" identity: thermal paper, black ink, stamp red for misses. One token set per mode; the
+# Streamlit theme in .streamlit/config.toml uses the same hexes. Red and green are reserved for fail/pass.
+RECEIPT = {
+    "light": {"paper": "#f6f3ea", "surface": "#fffefa", "ink": "#1c1b19", "muted": "#6e685b", "rule": "#cfc8b6",
+              "rule_soft": "#e2dccd", "tint": "#efeadd", "red": "#d7263d", "red_bg": "#fbe1e3", "green": "#2f7d32",
+              "green_bg": "#e3f0dc", "amber": "#9a6b00", "amber_bg": "#f6ead0", "blue": "#2b4c7e"},
+    "dark": {"paper": "#161514", "surface": "#1f1e1c", "ink": "#ece7da", "muted": "#9a9384", "rule": "#3a3731",
+             "rule_soft": "#2e2c28", "tint": "#26241f", "red": "#ff6b7d", "red_bg": "#3a1a1e", "green": "#7bc47f",
+             "green_bg": "#1e2e1f", "amber": "#e0b44c", "amber_bg": "#33290f", "blue": "#8fb0e3"},
+}
+# Series: ink first, then carbon blue and stamp-pad colors.
+_SERIES = {
+    "light": {"v1": "#1c1b19", "v2": "#2b4c7e", "v3": "#b8860b", "all": "#1c1b19"},
+    "dark": {"v1": "#ece7da", "v2": "#8fb0e3", "v3": "#e0b44c", "all": "#ece7da"},
 }
 CATEGORICAL = {
-    "light": ["#1c83e3", "#e97816", "#bf980d", "#f73008", "#114e88", "#8c480d", "#77b4ee", "#f2ae73"],
-    "dark": ["#499ce9", "#ee9344", "#f2cb40", "#f95939", "#a4cdf4", "#f6c9a2", "#77b4ee", "#fcac9c"],
+    "light": ["#1c1b19", "#d7263d", "#2b4c7e", "#5c7a29", "#b8860b", "#7a3e65", "#2a7a78", "#8a8478"],
+    "dark": ["#ece7da", "#ff6b7d", "#8fb0e3", "#a8c46a", "#e0b44c", "#d08ab8", "#6cc4c1", "#9a9384"],
 }
-STATUS = {"good": "#0ca30c", "warning": "#eebe11", "serious": "#e97816", "critical": "#f73008"}
+STATUS = {"good": "#2f7d32", "warning": "#b8860b", "serious": "#c2571a", "critical": "#d7263d"}
 SEVERITY = {"critical": ("critical", "🔴"), "warn": ("serious", "🟠"), "info": ("warning", "🟡")}
 
 
@@ -40,11 +49,21 @@ def mode() -> str:
         return "light"
 
 
+def palette() -> dict:
+    return RECEIPT[mode()]
+
+
 def ink() -> dict:
-    """Chart chrome that reads on both light and dark backgrounds (Streamlit decides the theme
-    client-side, so the server can't reliably know it)."""
-    return {"primary": "#8c7a4a", "secondary": "#8c7a4a", "muted": "#8c7a4a", "grid": "rgba(204,153,0,0.16)",
-            "axis": "rgba(204,153,0,0.45)", "surface": "rgba(0,0,0,0)", "band": "rgba(238,190,17,0.16)"}
+    """Chart chrome for the active theme (the theme switch reloads the page, so mode() is current)."""
+    p = palette()
+    return {"primary": p["ink"], "secondary": p["muted"], "muted": p["muted"], "grid": p["rule_soft"],
+            "axis": p["rule"], "surface": p["surface"], "band": p["tint"]}
+
+
+def _theme_tokens() -> str:
+    """CSS custom properties for the active mode; theme.css only references these."""
+    p = palette()
+    return ":root{" + "".join(f"--pw-{k.replace('_', '-')}:{v};" for k, v in p.items()) + "}"
 
 
 def series() -> dict:
@@ -56,7 +75,7 @@ def setup(title: str, icon: str = "📊") -> None:
     st.set_page_config(page_title=f"{title} · SuperEval", page_icon=icon, layout="wide")
     init_db()
     css = (Path(__file__).parent / "theme.css").read_text(encoding="utf-8")
-    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{css}{_theme_tokens()}</style>", unsafe_allow_html=True)
     with st.sidebar:
         st.markdown("### 🛒 SuperEval")
         st.caption("Production-grade evals for an AI agent answering questions about [Israeli supermarket prices](https://www.gov.il/he/pages/cpfta_prices_regulations).")
@@ -187,10 +206,11 @@ def base_layout(fig: go.Figure, height: int = 260, y_pct: bool = False, title: s
         title=dict(text=title, font=dict(size=14), x=0, xanchor="left") if title else None,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif", size=12),
+        font=dict(family="IBM Plex Mono, ui-monospace, monospace", size=12, color=INK["primary"]),
         hovermode="x unified",
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1, title=None),
-        hoverlabel=dict(font_size=12),
+        hoverlabel=dict(font_size=12, font_family="IBM Plex Mono, ui-monospace, monospace",
+                        bgcolor=INK["surface"], bordercolor=INK["axis"], font_color=INK["primary"]),
     )
     fig.update_xaxes(showgrid=False, linecolor=INK["axis"], tickfont=dict(color=INK["muted"]))
     fig.update_yaxes(gridcolor=INK["grid"], zeroline=False, tickfont=dict(color=INK["muted"]),
@@ -225,12 +245,12 @@ def metric_chart(metric: str, evals: pd.DataFrame, traces: pd.DataFrame, freq: s
             ))
     if threshold is not None:
         t = threshold / 1000 if metric.endswith("_ms") else threshold
-        fig.add_hline(y=t, line=dict(color=STATUS["critical"], width=1, dash="dot"),
+        fig.add_hline(y=t, line=dict(color=palette()["red"], width=1, dash="dot"),
                       annotation_text="SLO", annotation_position="top left",
                       annotation_font=dict(color=INK["muted"], size=11))
     for inc in incidents or []:
         # bands only; labels collide at dashboard widths, so pages list incidents in a caption
-        fig.add_vrect(x0=inc["start"], x1=inc["end"], fillcolor=INK["band"], opacity=0.6, line_width=0)
+        fig.add_vrect(x0=inc["start"], x1=inc["end"], fillcolor=palette()["red_bg"], opacity=0.7, line_width=0)
     base_layout(fig, height=height, y_pct=pct, title=METRIC_LABELS.get(metric, metric))
     if metric.endswith("_ms"):
         fig.update_yaxes(ticksuffix="s")

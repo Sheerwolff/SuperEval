@@ -1,25 +1,57 @@
+# "Receipt" identity: thermal paper, black ink, monospace numbers, stamp red for misses.
 # Separate light and dark themes (one [theme] block = a single fixed theme with no switcher).
-# Colors from the project palette: text = blue scale, background = amber scale, primary = gold,
-# secondary = orange, accent = red. Dark mode uses the mirrored steps of the same scales.
+# Keep these hexes in sync with RECEIPT in ui/lib.py (custom HTML, charts and diagrams read from there).
 [theme]
-font = "sans serif"
-baseRadius = "0.6rem"
+# one family per URL, no fallback list (Streamlit appends it to the URL); Hebrew uses the system font
+font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+headingFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+codeFont = "IBM Plex Mono, monospace"
+headingFontWeights = [600, 600, 600, 500, 500, 500]
+headingFontSizes = ["2.1rem", "1.6rem", "1.25rem", "1.1rem", "1rem", "0.9rem"]
+metricValueFontWeight = 600
+baseRadius = "0.25rem"
+buttonRadius = "0.25rem"
+showWidgetBorder = true
 
 [theme.light]
-primaryColor = "#f4d35d"            # primary
-backgroundColor = "#fff7e0"         # background
-secondaryBackgroundColor = "#fff2cc" # background-100
-textColor = "#0d3c68"               # text
-linkColor = "#1669b6"               # text-600
-borderColor = "#ffe699"             # background-200
+primaryColor = "#1c1b19"             # ink
+backgroundColor = "#f6f3ea"          # paper
+secondaryBackgroundColor = "#fffefa" # receipt surface
+textColor = "#1c1b19"                # ink
+linkColor = "#1c1b19"
+linkUnderline = true
+borderColor = "#cfc8b6"              # rule
+dataframeBorderColor = "#e2dccd"
+dataframeHeaderBackgroundColor = "#efeadd"
+codeBackgroundColor = "#efeadd"
+codeTextColor = "#1c1b19"
+redColor = "#d7263d"                 # stamp red
+greenColor = "#2f7d32"
+orangeColor = "#b8860b"
+yellowColor = "#b8860b"
+blueColor = "#2b4c7e"
+grayColor = "#6e685b"
+chartCategoricalColors = ["#1c1b19", "#d7263d", "#2b4c7e", "#5c7a29", "#b8860b", "#7a3e65", "#2a7a78", "#8a8478"]
 
 [theme.dark]
-primaryColor = "#a2810b"            # primary
-backgroundColor = "#1f1700"         # background
-secondaryBackgroundColor = "#332600" # background-100 (dark scale)
-textColor = "#97c6f2"               # text
-linkColor = "#77b4ee"               # text-700 (dark scale)
-borderColor = "#664d00"             # background-200 (dark scale)
+primaryColor = "#ece7da"             # ink (inverted)
+backgroundColor = "#161514"
+secondaryBackgroundColor = "#1f1e1c"
+textColor = "#ece7da"
+linkColor = "#ece7da"
+linkUnderline = true
+borderColor = "#3a3731"
+dataframeBorderColor = "#2e2c28"
+dataframeHeaderBackgroundColor = "#26241f"
+codeBackgroundColor = "#26241f"
+codeTextColor = "#ece7da"
+redColor = "#ff6b7d"
+greenColor = "#7bc47f"
+orangeColor = "#e0b44c"
+yellowColor = "#e0b44c"
+blueColor = "#8fb0e3"
+grayColor = "#9a9384"
+chartCategoricalColors = ["#ece7da", "#ff6b7d", "#8fb0e3", "#a8c46a", "#e0b44c", "#d08ab8", "#6cc4c1", "#9a9384"]
 
 [server]
 headless = true
