@@ -70,7 +70,7 @@ def setup(title: str, icon: str = "📊") -> None:
     track_page_view(title)
 
 
-PAGES = ["", "Chat", "Price_Explorer", "Agent_Evals", "Judge_Validation", "Usage", "Architecture",
+PAGES = ["", "Chat", "Price_Explorer", "Agent_Evals", "Judge_Validation", "Architecture",
          "Golden_Set"]
 THEMES = {"☀️ Light": "Light", "🌙 Dark": "Dark", "💻 Auto": "System"}
 
