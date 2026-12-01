@@ -12,6 +12,15 @@ load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def current_snapshot_dir() -> Path:
+    """Where the price data is now: SNAPSHOT_DIR, else the downloaded snapshot, else the committed sample.
+    Re-evaluated on each call, since a snapshot can be downloaded while the app runs."""
+    if os.getenv("SNAPSHOT_DIR"):
+        return Path(os.environ["SNAPSHOT_DIR"])
+    snap = ROOT / "data" / "snapshot"
+    return snap if (snap / "meta.json").exists() else ROOT / "data" / "sample"
+
+
 @dataclass(frozen=True)
 class Settings:
     openai_api_key: str | None = os.getenv("OPENAI_API_KEY") or None
@@ -20,8 +29,9 @@ class Settings:
     judge_model: str = os.getenv("JUDGE_MODEL", "gpt-5")  # stronger than the agent (decision)
     database_url: str = os.getenv("DATABASE_URL", f"sqlite:///{ROOT / 'data' / 'pricewatch.db'}")
     # the full snapshot (downloaded by app.data.fetch_snapshot) if present, else the committed sample
-    snapshot_dir: Path = Path(os.getenv("SNAPSHOT_DIR") or (
-        ROOT / "data" / "snapshot" if (ROOT / "data" / "snapshot" / "meta.json").exists() else ROOT / "data" / "sample"))
+    # (as of startup; the price loaders use current_snapshot_dir() so they follow refreshes)
+    snapshot_dir: Path = current_snapshot_dir()
+    snapshot_refresh_minutes: float = float(os.getenv("SNAPSHOT_REFRESH_MINUTES", "60"))  # 0 turns it off
     daily_budget_usd: float = float(os.getenv("DAILY_BUDGET_USD", "2.0"))  # spend alert threshold only
     user_daily_budget_usd: float = float(os.getenv("USER_DAILY_BUDGET_USD", "1.0"))  # the one usage cap
     judge_sample_rate: float = float(os.getenv("JUDGE_SAMPLE_RATE", "0.3"))

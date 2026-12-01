@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import re
-from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 from rapidfuzz import fuzz, process
 
-from app.config import settings
+from app.data.live import Live
 
 
 class Catalog:
@@ -235,6 +234,9 @@ def _size(row) -> str | None:
     return f"{q:g} {u}"
 
 
-@lru_cache(maxsize=1)
+_catalog = Live(Catalog, "catalog")
+
+
 def get_catalog() -> Catalog:
-    return Catalog(settings.snapshot_dir)
+    """The catalog of the current snapshot (reloaded when a newer one is downloaded)."""
+    return _catalog.get()

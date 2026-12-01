@@ -7,7 +7,6 @@ Logging never raises: analytics must not break the app (a failed insert is swall
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 
 from app.db import Event, SessionLocal
 

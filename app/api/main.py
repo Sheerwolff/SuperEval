@@ -46,10 +46,24 @@ def maybe_run_monitors(min_interval: float = 20.0) -> None:
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _on_new_snapshot() -> None:
+    """A newer snapshot is on disk: record it (feeds the freshness monitor) and load it before users ask."""
+    from app.analyst.semantic import get_semantic
+
+    sync_ingest_meta()
+    get_semantic()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
     sync_ingest_meta()
+    if settings.snapshot_refresh_minutes > 0:
+        from app.data.fetch_snapshot import fetch
+        from app.data.live import refresh_loop
+
+        threading.Thread(target=refresh_loop, args=(settings.snapshot_refresh_minutes, fetch, _on_new_snapshot),
+                         daemon=True, name="snapshot-refresh").start()
     yield
 
 

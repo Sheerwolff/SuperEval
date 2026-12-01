@@ -197,11 +197,15 @@ python scripts/alert_quality.py --seeds 1 2 3 4 5          # alert recall/precis
    `python scripts/seed_db.py`. It seeds 30 days locally and bulk-copies them (~3 min). Seeding inside Cloud Run
    instead goes row by row over the network and can run past the container's startup timeout.
 3. **Cloud Run.** Create a service that continuously deploys from this GitHub repo with Cloud Build (Dockerfile).
-   - **Settings:** 2 GiB memory, 1 CPU, min 0 / max 1 instances (in-memory run state lives in one instance),
-     request timeout 3600 s and session affinity (Streamlit keeps a websocket open), public access.
+   - **Settings:** 4 GiB memory (the full snapshot takes ~0.9 GB in each of the two processes, plus room to load
+     the next one), 1 CPU, min 0 / max 1 instances (in-memory run state lives in one instance), request timeout
+     3600 s and session affinity (Streamlit keeps a websocket open), public access.
    - **Secrets** (Secret Manager, referenced as variables): `DATABASE_URL`, `OPENAI_API_KEY`, `ADMIN_KEY`.
-   - **Optional:** `CONTACT_WHATSAPP`, `SNAPSHOT_REPO`, `USER_DAILY_BUDGET_USD`, `DAILY_BUDGET_USD`, `AGENT_MODEL`,
-     `JUDGE_MODEL`, `PROMPT_VERSION`.
+   - **Optional:** `CONTACT_WHATSAPP`, `SNAPSHOT_REPO` (default `Sheerwolff/SuperEval`), `SNAPSHOT_REFRESH_MINUTES`
+     (default 60; 0 turns it off), `USER_DAILY_BUDGET_USD`, `DAILY_BUDGET_USD`, `AGENT_MODEL`, `JUDGE_MODEL`,
+     `PROMPT_VERSION`.
+   - **Fresh data without redeploys:** the container downloads the latest snapshot when it starts, and the API
+     checks for a newer one every hour and swaps it in while running.
    - **Pushes to `main`** rebuild and redeploy. Add a billing budget alert.
 4. **GitHub.** Add the repo secrets `DATABASE_URL` and `OPENAI_API_KEY`.
    - **PRs** run the golden-set gate.

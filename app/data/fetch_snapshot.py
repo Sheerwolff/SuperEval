@@ -53,14 +53,24 @@ def fetch(repo: str | None = None, target: Path = TARGET) -> str:
         blob = _get(_url(repo, "snapshot.tar.gz"), timeout=300)
     except Exception as exc:
         return f"failed to download snapshot ({exc}); keeping current data"
-    tmp = Path(tempfile.mkdtemp(prefix="snapshot-"))
-    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        tar.extractall(tmp, filter="data")
+    # unpack next to the target so the swap below is two quick renames on one filesystem
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".snapshot-new-", dir=target.parent))
+    try:
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            tar.extractall(tmp, filter="data")
+    except Exception as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return f"failed to unpack snapshot ({exc}); keeping current data"
     if not (tmp / "meta.json").exists():
+        shutil.rmtree(tmp, ignore_errors=True)
         return "failed: archive has no meta.json; keeping current data"
+    old = target.parent / f".snapshot-old-{os.getpid()}"
+    shutil.rmtree(old, ignore_errors=True)
     if target.exists():
-        shutil.rmtree(target)
-    shutil.move(str(tmp), str(target))
+        target.rename(old)
+    tmp.rename(target)
+    shutil.rmtree(old, ignore_errors=True)
     return f"downloaded snapshot {remote.get('fetched_at')}"
 
 

@@ -9,13 +9,12 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
-from functools import cache
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from app.config import settings
+from app.data.live import Live
 
 ROW_CAP = 200  # rows returned to the model per query
 TIMEOUT_S = 10.0
@@ -209,6 +208,9 @@ def _jsonable(v):
     return str(v)
 
 
-@cache
+_semantic = Live(Semantic, "semantic")
+
+
 def get_semantic() -> Semantic:
-    return Semantic(settings.snapshot_dir)
+    """The semantic layer over the current snapshot (rebuilt when a newer one is downloaded)."""
+    return _semantic.get()
