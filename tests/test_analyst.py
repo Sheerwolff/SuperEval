@@ -1,4 +1,4 @@
-from app.analyst.answer import Answer, render_details_markdown, render_markdown
+from app.analyst.answer import Answer, render_details_markdown, render_markdown, render_summary_markdown
 from app.analyst.semantic import get_semantic
 from app.analyst.sim import run_sim
 
@@ -47,6 +47,15 @@ def test_details_split_from_headline():
     assert render_markdown(a) == "X is cheapest.\n\n" + details
     declined = a.model_copy(update={"declined": True, "assumptions": [], "caveats": []})
     assert render_details_markdown(declined) == "" and render_markdown(declined) == "X is cheapest."
+
+
+def test_summary_keeps_claims_in_the_bubble():
+    claim = {"text": "Shufersal: 12.90 NIS.", "value": 12.9, "unit": "NIS", "query_id": "q1"}
+    a = Answer(headline="Here it is.", claims=[claim], method="m", assumptions=[], caveats=["c"], chart=None,
+               declined=False)
+    summary, details = render_summary_markdown(a), render_details_markdown(a)
+    assert "Shufersal: 12.90 NIS." in summary and "Shufersal" not in details and "Caveats" in details
+    assert render_markdown(a) == summary + "\n\n" + details
 
 
 def test_sql_str_quotes_apostrophes():

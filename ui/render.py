@@ -11,9 +11,9 @@ from lib import base_layout, ink, series
 
 
 def render_details(trace: dict) -> None:
-    """Claims, method, assumptions and caveats in a collapsed section under the headline."""
+    """Method, assumptions and caveats in a collapsed section under the answer."""
     analysis = trace.get("analysis") or {}
-    if not analysis or analysis.get("declined"):
+    if not analysis:
         return
     he = trace.get("language") == "he"
     details = render_details_markdown(analysis, he=he)
