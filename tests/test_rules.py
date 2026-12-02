@@ -106,6 +106,26 @@ def test_freshness_counts_carried_forward_chains():
     assert f["T-Never"] is None
 
 
+def test_live_freshness_ignores_chains_no_longer_served():
+    """A chain removed from CHAINS has old ingest runs but never publishes again: the live monitor skips it."""
+    from app.data.freshness import CHAINS
+    from app.db import IngestRun, SessionLocal, init_db
+    from app.monitor.alerts import current_freshness
+
+    init_db()
+    served = next(iter(CHAINS.values()))
+    with SessionLocal() as s:
+        s.add_all([
+            IngestRun(created_at=NOW, chain="T-Removed", ok=True, price_rows=10, latest_price_update="2026-09-01T08:00"),
+            IngestRun(created_at=NOW, chain=served, ok=True, price_rows=10, latest_price_update="2026-10-25T08:00"),
+        ])
+        s.commit()
+        f = current_freshness(s, NOW)
+    assert "T-Removed" not in f
+    assert served in f
+    assert set(f) <= set(CHAINS.values())
+
+
 def test_completeness_flags_missing_and_dropped_chains_and_few_products():
     from app.data import freshness as fr
     from app.monitor.rules import CompletenessRule
