@@ -39,6 +39,7 @@ class Context:
     judge: pd.DataFrame | None = None  # layer 2: one row per judged trace (judge_monitor.judge_frame_from)
     canaries: pd.DataFrame | None = None  # layer 2: canary results
     kappa: dict | None = None  # layer 2: judge vs human labels (calibration.agreement)
+    data: dict | None = None  # the served snapshot: app.data.freshness.assess(meta).as_dict()
 
 
 def _window(df: pd.DataFrame, now: datetime, start: timedelta, end: timedelta = timedelta(0)) -> pd.DataFrame:
@@ -215,6 +216,30 @@ class FreshnessRule:
 
 
 @dataclass
+class CompletenessRule:
+    """The served data is full: every chain in app.data.freshness.CHAINS (not missing, not dropped past 45h)
+    and the target product count. Skipped for the committed sample, which is small on purpose."""
+
+    severity: str = "warn"
+    name: str = "completeness"
+
+    def check(self, ctx: Context) -> list[Firing]:
+        d = ctx.data
+        if not d or d.get("sample"):
+            return []
+        out = [Firing(self.name, f"served_{chain}", self.severity, c["age_hours"], d["max_age_hours"],
+                      f"{chain} is not being served: "
+                      + ("no prices in the snapshot" if c["status"] == "missing"
+                         else f"its prices are {c['age_hours']:.0f}h old (limit {d['max_age_hours']:.0f}h)")
+                      + (f" ({c['error']})" if c.get("error") else "") + ".")
+               for chain, c in d["chains"].items() if c["status"] in ("missing", "expired")]
+        if d["n_products"] < d["target_products"]:
+            out.append(Firing(self.name, "products", self.severity, d["n_products"], d["target_products"],
+                              f"The snapshot has {d['n_products']:,} products (target {d['target_products']:,})."))
+        return out
+
+
+@dataclass
 class BudgetRule:
     share: float = 0.8
     severity: str = "warn"
@@ -361,6 +386,7 @@ DEFAULT_RULES = [
     PSIDriftRule("topic", threshold=0.25),
     PSIDriftRule("language", threshold=0.25),
     FreshnessRule(),
+    CompletenessRule(),
     BudgetRule(),
     # layer 2: the judge
     JudgeRateRule("judge_recall_on_bad", "<", 0.80, window=timedelta(hours=72), min_n=10),

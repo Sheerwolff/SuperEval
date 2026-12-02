@@ -145,14 +145,29 @@ Handling the messy data:
 - **Cities:** Hebrew spellings or CBS codes, resolved against the official CBS locality table.
 - **Timestamps:** Israel local time in file names, converted to UTC.
 - **Promotions:** ₪0.01 gift coupons are filtered out.
-- **Servers:** flaky FTP, handled with retries (3 attempts per chain) and a second ingest run at 13:15 UTC. A chain
-  that still fails is carried forward from the previous snapshot for up to 7 days, marked `carried_from` in
-  `meta.json`, and the freshness monitor still flags it as stale.
+- **Servers:** flaky FTP, handled with retries (3 attempts per chain). A chain whose picked stores published no
+  prices is retried with every store it has in the selected cities. When a chain still fails:
+  - **Store list fails:** the previous store list is reused (up to 30 days).
+  - **Prices fail:** the chain is carried forward from the previous snapshot (marked `carried_from` in
+    `meta.json`), but only while its prices are under 45 hours old.
+
+**Freshness and completeness** (`app/data/freshness.py`, one policy for ingest, serving and monitoring). A full
+snapshot has all 8 chains and 6,000 products. A chain's age is the age of its newest price file.
+- **Schedule:** GitHub drops many scheduled runs, so `ingest.yml` checks every hour and ingests only when needed:
+  - any chain is missing or past 20 hours
+  - or the last fetch is over 12 hours old
+  - retried at most every 3 hours while a chain is behind
+- **Publish gate:** a new snapshot replaces the published one only if it serves at least as many chains and
+  products.
+- **Never past 45 hours:** a chain whose prices pass 45 hours is not served. The ingest drops it, and a running
+  app drops it the moment it expires.
+- **Alerts:** the completeness monitor flags a missing chain or too few products. The freshness monitor flags any
+  chain past `FRESHNESS_SLA_HOURS` (45).
 
 A `gpt-5-mini` pass added English names, brands and categories for all products for about $0.50, cached by
 barcode.
 
-**Storage:** the full snapshot is published daily as a GitHub Release asset. A 3-city sample (Tel Aviv, Haifa,
+**Storage:** the full snapshot is published as a GitHub Release asset (`snapshot-latest`, overwritten). A 3-city sample (Tel Aviv, Haifa,
 Jerusalem) is committed for tests and CI, and the golden set is built from it so CI can compute every reference.
 
 ## Code map
@@ -202,14 +217,18 @@ python scripts/alert_quality.py --seeds 1 2 3 4 5          # alert recall/precis
      3600 s and session affinity (Streamlit keeps a websocket open), public access.
    - **Secrets** (Secret Manager, referenced as variables): `DATABASE_URL`, `OPENAI_API_KEY`, `ADMIN_KEY`.
    - **Optional:** `CONTACT_WHATSAPP`, `SNAPSHOT_REPO` (default `Sheerwolff/SuperEval`), `SNAPSHOT_REFRESH_MINUTES`
-     (default 60; 0 turns it off), `USER_DAILY_BUDGET_USD`, `DAILY_BUDGET_USD`, `AGENT_MODEL`, `JUDGE_MODEL`,
+     (default 30; 0 turns it off), `USER_DAILY_BUDGET_USD`, `DAILY_BUDGET_USD`, `AGENT_MODEL`, `JUDGE_MODEL`,
      `PROMPT_VERSION`.
-   - **Fresh data without redeploys:** the container downloads the latest snapshot when it starts, and the API
-     checks for a newer one every hour and swaps it in while running.
+   - **Fresh data without redeploys:** the container downloads the latest snapshot when it starts. The API checks
+     for a newer one at startup and every 30 minutes, and swaps it in while running. Local runs do the same (set
+     `SNAPSHOT_REPO=` to stay offline on the committed sample). `/health` reports the served data's age and
+     completeness under `data`.
    - **Pushes to `main`** rebuild and redeploy. Add a billing budget alert.
 4. **GitHub.** Add the repo secrets `DATABASE_URL` and `OPENAI_API_KEY`.
    - **PRs** run the golden-set gate.
-   - **Scheduled:** a daily job ingests prices, synthetic traffic runs every 30 minutes, and canaries run daily.
+   - **Scheduled:** an hourly check ingests prices when they are due (`ingest.yml`), synthetic traffic runs every
+     30 minutes, and canaries run daily.
+   - **Probe:** run `ingest.yml` by hand with `mode: probe` to check whether given scrapers can be fetched.
 
 Tests never touch `DATABASE_URL`: `tests/conftest.py` gives every run a throwaway SQLite database.
 

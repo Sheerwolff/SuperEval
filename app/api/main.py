@@ -21,6 +21,7 @@ from app.analyst.pipeline import handle_analysis
 from app.api.cost_guard import guard
 from app.config import settings
 from app.data.catalog import get_catalog
+from app.data.freshness import assess
 from app.db import Alert, SessionLocal, Trace, init_db
 from app.jobs import sync_ingest_meta
 from app.monitor.alerts import run_monitors
@@ -62,8 +63,9 @@ async def lifespan(_app: FastAPI):
         from app.data.fetch_snapshot import fetch
         from app.data.live import refresh_loop
 
+        # first check right away (without holding up startup), so a fresh snapshot arrives within seconds anywhere
         threading.Thread(target=refresh_loop, args=(settings.snapshot_refresh_minutes, fetch, _on_new_snapshot),
-                         daemon=True, name="snapshot-refresh").start()
+                         kwargs={"first": True}, daemon=True, name="snapshot-refresh").start()
     yield
 
 
@@ -119,7 +121,8 @@ def health():
     cat = get_catalog()
     return {"ok": True, "live_llm": settings.live_llm, "agent_model": settings.agent_model,
             "judge_model": settings.judge_model, "prompt_version": settings.prompt_version,
-            "snapshot": cat.meta["fetched_at"], "chains": cat.chains, "cities": cat.cities}
+            "snapshot": cat.meta["fetched_at"], "chains": cat.chains, "cities": cat.cities,
+            "data": {"source": "sample" if cat.meta.get("sample") else "snapshot", **assess(cat.meta).as_dict()}}
 
 
 @app.post("/chat")

@@ -54,7 +54,20 @@ def build_context(session, now: datetime) -> Context:
         judge=load_judge_frame(now - timedelta(days=8), now, session=session),
         canaries=load_canaries(now - timedelta(days=2), now, session=session),
         kappa=agreement(),
+        data=served_data(),
     )
+
+
+def served_data() -> dict | None:
+    """Freshness and completeness of the snapshot this process serves (None if it can't be loaded)."""
+    try:
+        from app.data.catalog import get_catalog
+        from app.data.freshness import assess
+
+        return assess(get_catalog().meta).as_dict()
+    except Exception:  # noqa: BLE001 - a missing snapshot is reported by the other rules
+        log.exception("could not assess the served snapshot")
+        return None
 
 
 def run_monitors(now: datetime | None = None, notify: bool = True, ctx: Context | None = None) -> dict:

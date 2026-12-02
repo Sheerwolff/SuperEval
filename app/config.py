@@ -31,13 +31,15 @@ class Settings:
     # the full snapshot (downloaded by app.data.fetch_snapshot) if present, else the committed sample
     # (as of startup; the price loaders use current_snapshot_dir() so they follow refreshes)
     snapshot_dir: Path = current_snapshot_dir()
-    snapshot_refresh_minutes: float = float(os.getenv("SNAPSHOT_REFRESH_MINUTES", "60"))  # 0 turns it off
+    # where the ingest job publishes snapshots (a GitHub Release); empty turns downloading off
+    snapshot_repo: str = os.getenv("SNAPSHOT_REPO", "Sheerwolff/SuperEval")
+    snapshot_refresh_minutes: float = float(os.getenv("SNAPSHOT_REFRESH_MINUTES", "30"))  # 0 turns it off
     daily_budget_usd: float = float(os.getenv("DAILY_BUDGET_USD", "2.0"))  # spend alert threshold only
     user_daily_budget_usd: float = float(os.getenv("USER_DAILY_BUDGET_USD", "1.0"))  # the one usage cap
     judge_sample_rate: float = float(os.getenv("JUDGE_SAMPLE_RATE", "0.3"))
     alert_webhook_url: str | None = os.getenv("ALERT_WEBHOOK_URL") or None
     api_url: str = os.getenv("API_URL", "http://127.0.0.1:8000")
-    freshness_sla_hours: float = float(os.getenv("FRESHNESS_SLA_HOURS", "36"))
+    freshness_sla_hours: float = float(os.getenv("FRESHNESS_SLA_HOURS", "45"))  # = app.data.freshness.MAX_AGE_HOURS
     # "Let's connect" card. WhatsApp number (international format, digits only) lives only in env/secrets.
     contact_name: str = os.getenv("CONTACT_NAME", "Sheer Wolff")
     contact_email: str = os.getenv("CONTACT_EMAIL", "sheerwolff@gmail.com")

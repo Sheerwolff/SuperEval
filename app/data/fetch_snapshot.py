@@ -5,7 +5,7 @@
 The ingest job uploads `snapshot.tar.gz` and `meta.json` to a GitHub Release tagged
 `snapshot-latest` (overwritten daily, so no history accumulates). This script checks the
 remote meta.json and only downloads when it's newer than what's on disk. With no
-SNAPSHOT_REPO configured, or no network, the app keeps using what it has (or the
+SNAPSHOT_REPO (empty turns it off; defaults to this project's repository), or no network, the app keeps using what it has (or the
 committed sample in data/sample/).
 """
 from __future__ import annotations
@@ -37,7 +37,10 @@ def _get(url: str, timeout: int = 60) -> bytes:
 
 
 def fetch(repo: str | None = None, target: Path = TARGET) -> str:
-    repo = repo or os.getenv("SNAPSHOT_REPO")
+    if repo is None:
+        from app.config import settings
+
+        repo = settings.snapshot_repo
     if not repo:
         return "skipped: SNAPSHOT_REPO not set"
     try:

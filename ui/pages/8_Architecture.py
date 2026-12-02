@@ -13,8 +13,8 @@ st.markdown(
 **Purpose: answer analytical questions about grocery prices in Israel, correctly, honestly, and with the method
 shown.** For example: *"Which chain is really cheapest in Haifa?"*, *"Which products have the biggest gap between
 chains?"*, *"How common are promotions at each chain?"* The answer is a plain-language headline for consumers, with
-the method and SQL one click away for analysts. The data is a daily snapshot of the price files 8 chains must publish
-under the Price Transparency law.
+the method and SQL one click away for analysts. The data is a snapshot of the price files 8 chains must publish
+under the Price Transparency law, refreshed as the chains publish and never served past 45 hours old.
 """
 )
 

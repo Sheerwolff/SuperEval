@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 from rapidfuzz import fuzz, process
 
+from app.data.freshness import expired_chains
 from app.data.live import Live
 
 
@@ -16,14 +17,19 @@ class Catalog:
     def __init__(self, snapshot_dir: Path):
         self.dir = Path(snapshot_dir)
         self.meta = json.loads((self.dir / "meta.json").read_text(encoding="utf-8"))
+        # chains whose prices are past the age limit are not served (never for the committed sample)
+        self.expired = expired_chains(self.meta)
         self.stores = pd.read_parquet(self.dir / "stores.parquet")
-        self.stores = self.stores[self.stores.selected].copy()
+        self.stores = self.stores[self.stores.selected & ~self.stores.chain.isin(self.expired)].copy()
         self.products = pd.read_parquet(self.dir / "products.parquet")
         prices = pd.read_parquet(self.dir / "prices.parquet").drop_duplicates(
             ["chain", "store_id", "item_code"], keep="last"
         )
+        prices = prices[~prices.chain.isin(self.expired)]
         promos_path = self.dir / "promos.parquet"
         self.promos = pd.read_parquet(promos_path) if promos_path.exists() else pd.DataFrame()
+        if not self.promos.empty and "chain" in self.promos:
+            self.promos = self.promos[~self.promos.chain.isin(self.expired)]
         self.prices = prices.merge(
             self.stores[["chain", "store_id", "store_name", "city"]], on=["chain", "store_id"], how="left"
         )

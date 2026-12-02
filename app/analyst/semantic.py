@@ -6,6 +6,7 @@ SELECT statements are accepted, so model-written SQL can read but never write or
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from app.data.freshness import expired_chains
 from app.data.live import Live
 
 ROW_CAP = 200  # rows returned to the model per query
@@ -121,7 +123,10 @@ class Semantic:
         snap = Path(snapshot_dir)
         self.con = duckdb.connect()
         stores = pd.read_parquet(snap / "stores.parquet")
-        stores = stores[stores.selected][["chain", "store_id", "store_name", "address", "city"]]
+        # prices and promos join on stores, so this also drops the chains past the age limit (app.data.freshness)
+        expired = expired_chains(json.loads((snap / "meta.json").read_text(encoding="utf-8")))
+        stores = stores[stores.selected & ~stores.chain.isin(expired)][
+            ["chain", "store_id", "store_name", "address", "city"]]
         products = pd.read_parquet(snap / "products.parquet")
         from app.data.catalog import _with_enrichment
 

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -104,3 +104,19 @@ def test_freshness_counts_carried_forward_chains():
     assert f["T-Carried"] == datetime.fromisoformat(carried_pub)
     assert f["T-Failed"] == old
     assert f["T-Never"] is None
+
+
+def test_completeness_flags_missing_and_dropped_chains_and_few_products():
+    from app.data import freshness as fr
+    from app.monitor.rules import CompletenessRule
+
+    now = datetime.now(UTC)
+    chains = {c: {"ok": True, "price_rows": 10, "published_at": (now - timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")}
+              for c in fr.CHAINS.values()}
+    chains["Victory"] = {"ok": False, "price_rows": 0, "error": "store list: no Stores file published"}
+    chains["Yellow"]["published_at"] = (now - timedelta(hours=50)).strftime("%Y-%m-%dT%H:%M")
+    data = fr.assess({"fetched_at": now.isoformat(), "chains": chains, "n_products": 5900}, now).as_dict()
+    fired = {f.metric for f in CompletenessRule().check(ctx(*frames(1, 1.0), data=data))}
+    assert fired == {"served_Victory", "served_Yellow", "products"}
+    assert CompletenessRule().check(ctx(*frames(1, 1.0), data={**data, "sample": True})) == []
+    assert CompletenessRule().check(ctx(*frames(1, 1.0))) == []
