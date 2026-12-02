@@ -94,7 +94,7 @@ def build_drafts(seed: int = 11) -> list[dict]:
                 add(q, "he" if he else "en", "lookup", "easy", "ranking", sql, {"column": "chain", "value_column": "price"})
                 ranked += 1
                 break
-    for chain, city in [("Shufersal", "Tel Aviv"), ("Rami Levy", "Jerusalem"), ("Victory", "Haifa"),
+    for chain, city in [("Shufersal", "Tel Aviv"), ("Rami Levy", "Jerusalem"), ("King Store", "Haifa"),
                         ("Tiv Taam", "Tel Aviv")]:
         add(f"How many {chain} stores are covered in {city}?", "en", "lookup", "easy", "scalar",
             f"SELECT COUNT(*) AS n FROM stores WHERE chain = '{chain}' AND city = '{city}'", {"column": "n"})
@@ -135,7 +135,7 @@ def build_drafts(seed: int = 11) -> list[dict]:
             "promo", "medium", "ranking", f"SELECT * FROM promo_share('{city}')", {"column": "chain", "value_column": "promo_share"})
     add("לאיזו רשת יש הכי הרבה מוצרים במבצע בחיפה, באחוזים ממה שהיא מוכרת?", "he", "promo", "medium", "ranking",
         "SELECT * FROM promo_share('Haifa')", {"column": "chain", "value_column": "promo_share"})
-    for chain, city in [("Shufersal", "Haifa"), ("Victory", "Tel Aviv")]:
+    for chain, city in [("Shufersal", "Haifa"), ("King Store", "Tel Aviv")]:
         add(f"What share of {chain}'s products in {city} are on promotion?", "en", "promo", "medium", "scalar",
             f"SELECT promo_share FROM promo_share('{city}') WHERE chain = '{chain}'", {"column": "promo_share"})
     for chain, city in [("Rami Levy", "Haifa"), ("Shufersal", "Jerusalem"), ("Osher Ad", "Tel Aviv")]:
