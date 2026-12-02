@@ -48,9 +48,9 @@ digraph Agent {
   @HEAD
   subgraph cluster_in {
     label="Inputs"; @INPUTS
-    q  [label="User question\\n+ last 6 chat turns"];
-    sp [label="System prompt\\n(versioned: a1, a2)"];
-    sc [label="Schema\\ntables · columns · macros"];
+    q  [label="User question"];
+    sp [label="System prompt"];
+    sc [label="Schema"];
   }
 
   subgraph cluster_loop {
@@ -58,13 +58,13 @@ digraph Agent {
     llm [label="LLM (tool call required)\\n\\n1. writes a SQL query\\n2. runs it\\n3. reads the result\\n→ again, or answer"];
   }
 
-  db [shape=cylinder, label="DuckDB\\nsemantic layer, read-only\\n1 SELECT · 200-row cap · timeout"];
+  db [shape=cylinder, label="DuckDB"];
 
   ans [shape=plain, label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="@SURFACE" COLOR="@INK">
       <TR><TD ALIGN="LEFT"><B>Answer object</B></TD></TR>
       <TR><TD ALIGN="LEFT">headline</TD></TR>
-      <TR><TD ALIGN="LEFT">claims: text · value · unit · query_id</TD></TR>
+      <TR><TD ALIGN="LEFT">claims</TD></TR>
       <TR><TD ALIGN="LEFT">method</TD></TR>
       <TR><TD ALIGN="LEFT">assumptions · caveats</TD></TR>
       <TR><TD ALIGN="LEFT">chart spec (optional)</TD></TR>
@@ -127,7 +127,7 @@ digraph Judge {
     ev     [label="Golden Set"];
   }
 
-  l1 [label="Rule checks · every answer\\ngrounding · SQL health · method lint\\ncanonical check · chart lint\\ndeclines · assumptions\\nlanguage · latency"];
+  l1 [label="Rule checks"];
 
   subgraph cluster_judge {
     label="LLM judge · gpt-5 · structured output"; @LOOP
@@ -182,13 +182,18 @@ digraph Check {
 
   subgraph cluster_val {
     label="On demand · Judge Validation page"; @LOOP
-    owner [label="Owner verdicts\\ncorrect / wrong\\n(Golden set page)"];
-    chat  [label="Chat feedback\\nagree / disagree"];
     jv    [label="Confusion matrix vs gold set\\nrecall first · missed failures"];
     cal   [label="Calibrate (owner)\\nre-judge the gold set\\nwith vs without evidence"];
-    owner -> jv; chat -> jv [label="disagreements"]; jv -> cal;
+    jv -> cal;
   }
+  resp  [label="Agent responses"];
+  owner [label="Golden set page"];
+  evals [label="Agent Evals"];
   ev [label="Evidence set\\nfor the live judge"];
+
+  resp -> owner;
+  owner -> jv [label="approved"];
+  owner -> evals [label="approved"];
 
   subgraph cluster_mon {
     label="Background · judge monitor"; @INPUTS
