@@ -13,7 +13,7 @@ the chain is carried forward from the previous snapshot (--previous), marked in 
 but only while its prices are younger than freshness.MAX_AGE_HOURS (45h, by their original `published_at`);
 older, the chain is dropped. `meta["freshness"]` records the verdict (app.data.freshness).
 
-    python -m app.data.ingest --probe VICTORY_NEW_SOURCE HAZI_HINAM KING_STORE   # can these chains be fetched?
+    python -m app.data.ingest --probe BAREKET KING_STORE   # can these chains be fetched?
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ MAX_CITIES = 25
 STORES_PER_CITY = 2
 RETRY_BACKOFF_S = (30, 120)  # waits between attempts: 3 attempts per chain and phase
 STORE_LIST_MAX_DAYS = 30  # a reused store list older than this is not trusted
+STORE_FILE_DAYS = 7  # only download store files published this recently (servers keep months of them)
 
 
 def _scrape(scraper: str, file_types: list[str], dump_dir: Path, regex: str | None = None, limit=None) -> Path:
@@ -133,6 +134,18 @@ def _files(dump_dir: Path, prefix: str) -> list[Path]:
     return sorted(p for p in dump_dir.rglob(f"{prefix}*.xml"))
 
 
+def recent_store_files(now: datetime, days: int = STORE_FILE_DAYS) -> str:
+    """File-name filter for store files published in the last `days` (Israel dates, as in the names). Some
+    servers keep months of daily store files; without this each run downloads all of them. A chain with no
+    store file this recent falls back to the previous snapshot's store list."""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    today = now.astimezone(ZoneInfo("Asia/Jerusalem")).date()
+    dates = "|".join((today - timedelta(days=d)).strftime("%Y%m%d") for d in range(days + 1))
+    return rf"Stores.*-({dates})"
+
+
 def newest(files: list[Path]) -> Path:
     """The most recently published file (by the time in its name; the listing order is not reliable)."""
     return max(files, key=lambda f: (file_timestamp(f) or "", f.name))
@@ -192,7 +205,7 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
             chain_dir.mkdir()
 
             def store_list(scraper=scraper, chain=chain, chain_dir=chain_dir) -> pd.DataFrame:
-                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], chain_dir)
+                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], chain_dir, regex=recent_store_files(now))
                 store_files = _files(chain_dir, "Stores")
                 if not store_files:
                     raise RuntimeError("no Stores file published")
@@ -383,7 +396,8 @@ def probe(scrapers: list[str], cities: list[str]) -> dict:
         res: dict = {"chain": chain}
         try:
             try:
-                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], work)
+                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], work,
+                        regex=recent_store_files(datetime.now(UTC)))
                 files = _files(work, "Stores")
                 res["store_files"] = len(files)
                 if files:

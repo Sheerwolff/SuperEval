@@ -19,16 +19,18 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-# scraper enum name -> display name used everywhere in the app
+# scraper enum name -> display name used everywhere in the app. Victory (VICTORY_NEW_SOURCE) and Hazi Hinam
+# (HAZI_HINAM) were replaced on 2026-12-02: neither ever returned a file to the ingest, also on scraper 1.1.3
+# (probe run 46857093270). Super Yuda and King Store passed the same probe with stores in our cities.
 CHAINS = {
     "SHUFERSAL": "Shufersal",
     "RAMI_LEVY": "Rami Levy",
-    "VICTORY_NEW_SOURCE": "Victory",
+    "SUPER_YUDA": "Super Yuda",
     "YOHANANOF": "Yohananof",
     "OSHER_AD": "Osher Ad",
     "TIV_TAAM": "Tiv Taam",
     "YELLOW": "Yellow",
-    "HAZI_HINAM": "Hazi Hinam",
+    "KING_STORE": "King Store",
 }
 MAX_PRODUCTS = 6000
 MAX_AGE_HOURS = float(os.getenv("DATA_MAX_AGE_HOURS", "45"))

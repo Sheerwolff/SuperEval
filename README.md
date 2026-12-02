@@ -138,7 +138,8 @@ On matched products, Jerusalem comes out 4–7% cheaper than Tel Aviv and Haifa.
 
 Under the Israeli Price Transparency law (חוק קידום התחרות בענף המזון), chains publish full price, promotion
 and store files daily. The ingest uses [`il-supermarket-scraper`](https://pypi.org/project/il-supermarket-scraper/)
-for Shufersal, Rami Levy, Victory, Yohananof, Osher Ad, Tiv Taam, Yellow and Hazi Hinam.
+for Shufersal, Rami Levy, Super Yuda, Yohananof, Osher Ad, Tiv Taam, Yellow and King Store. Victory and Hazi Hinam
+were dropped in December 2026: their servers never returned a file to the ingest.
 
 Handling the messy data:
 - **Encodings:** UTF-16 and UTF-8 files.
