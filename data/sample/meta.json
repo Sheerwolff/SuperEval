@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-11-30T16:56:20+00:00",
+  "fetched_at": "2026-12-01T23:54:10+00:00",
   "chains": {
     "Shufersal": {
       "ok": true,
@@ -7,11 +7,11 @@
       "stores_missing_city_field": 7,
       "stores_city_unresolved": 3,
       "stores_selected": 6,
-      "price_rows_raw": 236511,
+      "price_rows_raw": 236249,
       "price_files": 34,
-      "published_at": "2026-11-30T01:40",
-      "price_rows": 8823,
-      "latest_price_update": "2026-11-27T10:02:00"
+      "published_at": "2026-12-01T01:40",
+      "price_rows": 8888,
+      "latest_price_update": "2026-11-30T23:05:00"
     },
     "Rami Levy": {
       "ok": true,
@@ -19,11 +19,11 @@
       "stores_missing_city_field": 3,
       "stores_city_unresolved": 2,
       "stores_selected": 6,
-      "price_rows_raw": 1191996,
-      "price_files": 118,
-      "published_at": "2026-11-30T16:11",
-      "price_rows": 10642,
-      "latest_price_update": "2026-11-30T15:33:52.000"
+      "price_rows_raw": 359695,
+      "price_files": 33,
+      "published_at": "2026-12-01T23:11",
+      "price_rows": 10685,
+      "latest_price_update": "2026-12-01T18:20:58.000"
     },
     "Victory": {
       "ok": false,
@@ -38,22 +38,20 @@
       "stores_missing_city_field": 51,
       "stores_city_unresolved": 10,
       "stores_selected": 3,
-      "price_rows_raw": 214912,
+      "price_rows_raw": 214770,
       "price_files": 20,
-      "published_at": "2026-11-29T22:40",
-      "price_rows": 5620,
-      "latest_price_update": "2026-11-29T14:37:00"
+      "published_at": "2026-12-01T22:40",
+      "price_rows": 5650,
+      "latest_price_update": "2026-12-01T17:49:00"
     },
     "Osher Ad": {
-      "ok": true,
-      "stores_total": 24,
-      "stores_missing_city_field": 0,
-      "stores_city_unresolved": 0,
-      "stores_selected": 4,
-      "price_rows_raw": 251752,
-      "price_files": 41,
+      "ok": false,
+      "error": "prices: no PriceFull files for the picked stores",
+      "carried_from": "2026-11-30T16:56:20+00:00",
       "published_at": "2026-11-30T12:15",
-      "price_rows": 6204,
+      "stores_total": 24,
+      "stores_selected": 4,
+      "price_rows": 6260,
       "latest_price_update": "2026-11-30T13:27:11.000"
     },
     "Tiv Taam": {
@@ -62,11 +60,11 @@
       "stores_missing_city_field": 0,
       "stores_city_unresolved": 0,
       "stores_selected": 4,
-      "price_rows_raw": 317806,
+      "price_rows_raw": 317420,
       "price_files": 21,
-      "published_at": "2026-11-29T22:40",
-      "price_rows": 7006,
-      "latest_price_update": "2026-11-29T15:16:00"
+      "published_at": "2026-12-01T22:40",
+      "price_rows": 6976,
+      "latest_price_update": "2026-12-01T15:46:00"
     },
     "Yellow": {
       "ok": true,
@@ -74,11 +72,11 @@
       "stores_missing_city_field": 1,
       "stores_city_unresolved": 1,
       "stores_selected": 6,
-      "price_rows_raw": 50410,
-      "price_files": 31,
-      "published_at": "2026-11-29T22:35",
-      "price_rows": 2424,
-      "latest_price_update": "2026-11-30T00:12:02.000"
+      "price_rows_raw": 52438,
+      "price_files": 30,
+      "published_at": "2026-12-01T22:35",
+      "price_rows": 2353,
+      "latest_price_update": "2026-12-01T00:03:01.000"
     },
     "Hazi Hinam": {
       "ok": false,
@@ -94,7 +92,7 @@
     "Jerusalem"
   ],
   "n_products": 2000,
-  "n_prices": 40719,
-  "n_promos": 28023,
+  "n_prices": 40812,
+  "n_promos": 28709,
   "sample": true
 }
