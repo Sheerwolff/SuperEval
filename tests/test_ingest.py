@@ -22,10 +22,10 @@ def previous(tmp_path):
     meta = json.loads((prev / "meta.json").read_text(encoding="utf-8"))
     now = datetime.now(UTC)
     meta["fetched_at"] = (now - timedelta(hours=12)).isoformat(timespec="seconds")
-    for m in meta["chains"].values():
+    for m in meta["chains"].values():  # every chain with prices fetched in that snapshot (none carried)
         m.pop("carried_from", None)
         if m.get("price_rows"):
-            m["published_at"] = (now - timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M")
+            m.update(ok=True, published_at=(now - timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M"))
     (prev / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return prev
 
