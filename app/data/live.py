@@ -1,8 +1,9 @@
 """Keep the in-memory price data in step with the snapshot on disk.
 
-The API downloads newer snapshots while the app runs (app.data.fetch_snapshot, every
+The API downloads newer snapshots while the app runs (app.data.fetch_snapshot, at startup and every
 SNAPSHOT_REFRESH_MINUTES). Each process holds its loaded data in a `Live` value that notices the
-new snapshot (by its meta.json `fetched_at`, checked at most once a minute) and rebuilds. Callers
+new snapshot (by its meta.json `fetched_at`, checked at most once a minute) and rebuilds. It also rebuilds
+when a chain's prices pass the 45h limit (app.data.freshness), so the expired chain stops being served. Callers
 keep being served the old data until the new one has loaded, and a failed rebuild keeps the old.
 Rebuilds take a lock shared by the processes in the container, so only one copy is being built at
 a time (each build briefly needs a second copy of the data in memory).
@@ -19,6 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app.config import current_snapshot_dir
+from app.data.freshness import expired_chains
 
 log = logging.getLogger(__name__)
 
@@ -27,14 +29,15 @@ _LOCK_FILE = Path(tempfile.gettempdir()) / "pricewatch-snapshot-build.lock"
 _registry: list[Live] = []
 
 
-def snapshot_stamp() -> tuple[str, str]:
-    """(snapshot dir, its fetched_at): changes when a new snapshot is in place."""
+def snapshot_stamp() -> tuple[str, str, tuple[str, ...]]:
+    """(snapshot dir, its fetched_at, chains past the age limit): changes when a new snapshot is in place
+    or when another chain expires."""
     d = current_snapshot_dir()
     try:
-        fetched = json.loads((d / "meta.json").read_text(encoding="utf-8")).get("fetched_at", "")
+        meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        fetched = ""
-    return str(d), fetched
+        meta = {}
+    return str(d), meta.get("fetched_at", ""), expired_chains(meta)
 
 
 @contextlib.contextmanager
@@ -84,7 +87,8 @@ class Live[T]:
                 log.exception("%s: could not load snapshot %s; keeping %s", self.name, stamp, self._stamp)
                 return self._value
             if self._value is not None:
-                log.info("%s: now serving snapshot %s (was %s)", self.name, stamp[1], self._stamp[1])
+                log.info("%s: now serving snapshot %s, expired %s (was %s, expired %s)",
+                         self.name, stamp[1], stamp[2] or "none", self._stamp[1], self._stamp[2] or "none")
             self._value, self._stamp = value, stamp
             return value
         finally:
@@ -104,15 +108,24 @@ def recheck_all() -> None:
         live.recheck()
 
 
-def refresh_loop(minutes: float, fetch: Callable[[], str], on_new: Callable[[], None]) -> None:
-    """Run forever (in a daemon thread): download a newer snapshot when there is one, then reload."""
+def refresh_once(fetch: Callable[[], str], on_new: Callable[[], None]) -> str:
+    """Download a newer snapshot when there is one, then reload; a failure keeps the current data."""
+    try:
+        result = fetch()
+        log.info("snapshot refresh: %s", result)
+        recheck_all()  # also picks up chains that crossed the age limit since the last load
+        if result.startswith("downloaded"):
+            on_new()
+        return result
+    except Exception as exc:  # noqa: BLE001 - a failed refresh keeps the current data; try again next time
+        log.exception("snapshot refresh failed")
+        return f"failed: {exc}"
+
+
+def refresh_loop(minutes: float, fetch: Callable[[], str], on_new: Callable[[], None], first: bool = False) -> None:
+    """Run forever (in a daemon thread): refresh now if `first`, then every `minutes`."""
+    if first:
+        refresh_once(fetch, on_new)
     while True:
         time.sleep(minutes * 60)
-        try:
-            result = fetch()
-            log.info("snapshot refresh: %s", result)
-            if result.startswith("downloaded"):
-                recheck_all()
-                on_new()
-        except Exception:  # noqa: BLE001 - a failed refresh keeps the current data; try again next time
-            log.exception("snapshot refresh failed")
+        refresh_once(fetch, on_new)

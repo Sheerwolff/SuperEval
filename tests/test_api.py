@@ -22,7 +22,11 @@ def test_chat_stream_emits_query_steps_then_done(monkeypatch):
 def test_health_and_fault_injection(monkeypatch):
     monkeypatch.setattr(type(settings), "live_llm", property(lambda self: False))
     with TestClient(main.app) as client:
-        assert client.get("/health").json()["ok"]
+        health = client.get("/health").json()
+        assert health["ok"]
+        data = health["data"]  # freshness and completeness of the served snapshot (app.data.freshness)
+        assert data["source"] in ("sample", "snapshot") and data["target_products"] == 6000
+        assert set(data["served"]) <= set(data["chains"]) and isinstance(data["full"], bool)
         r = client.post("/simulate", json={"n": 5, "fault": "degraded_method"}).json()
         assert r["generated"] == 5 and r["fault"] == "degraded_method"
         assert client.post("/simulate", json={"n": 5, "fault": "nope"}).status_code == 422

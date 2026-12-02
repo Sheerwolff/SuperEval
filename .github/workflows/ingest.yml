@@ -1,0 +1,97 @@
+name: Price ingest
+
+# Hourly check, ingest only when needed (app.data.freshness): GitHub drops or delays many scheduled runs, so instead
+# of two fixed daily runs, every surviving hourly run catches up. A chain is refetched once its prices pass 20h and
+# is never served past 45h, so a few dropped runs no longer cost freshness.
+on:
+  schedule:
+    - cron: "41 * * * *"   # off the :00/:15/:30 marks, where GitHub drops the most scheduled runs
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "ingest (always runs) or probe (only checks whether the scrapers below can be fetched)"
+        default: ingest
+      probe:
+        description: "probe: scraper names, space separated"
+        default: "VICTORY_NEW_SOURCE HAZI_HINAM KING_STORE SUPER_YUDA MAHSANI_ASHUK_NEW_SOURCE BAREKET"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120  # retries can add up to ~2.5 min per chain and phase
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Is an ingest needed? (any chain older than 20h or missing, or the last fetch over 12h ago)
+        id: check
+        run: |
+          pip install -q python-dotenv
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "needs_ingest=true" >> "$GITHUB_OUTPUT"
+            python -m app.data.freshness check release:${{ github.repository }} || true
+          else
+            python -m app.data.freshness check release:${{ github.repository }}
+          fi
+      - if: steps.check.outputs.needs_ingest == 'true'
+        run: pip install -r requirements-ingest.txt
+      - name: The last published snapshot (to carry forward chains that fail today)
+        if: steps.check.outputs.needs_ingest == 'true'
+        run: python -c "from pathlib import Path; from app.data.fetch_snapshot import fetch; print(fetch('${{ github.repository }}', Path('data/previous')))"
+      - name: Probe scrapers
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'probe'
+        run: python -m app.data.ingest --probe ${{ github.event.inputs.probe }} --previous data/previous
+      - name: Download and normalize today's prices
+        if: steps.check.outputs.needs_ingest == 'true' && github.event.inputs.mode != 'probe'
+        run: python -m app.data.ingest --out data/snapshot --previous data/previous
+      - name: Publish only if at least as good as the current snapshot (chains served, products)
+        id: gate
+        if: steps.check.outputs.needs_ingest == 'true' && github.event.inputs.mode != 'probe'
+        run: python -m app.data.freshness compare data/snapshot data/previous
+      - name: English names and categories for new products (cached; pennies a day)
+        if: steps.gate.outputs.publish == 'true' && env.OPENAI_API_KEY != ''
+        run: python -m app.data.enrich --snapshot data/snapshot
+      - name: Record the ingest run (feeds the freshness monitor)
+        if: steps.gate.outputs.publish == 'true'
+        run: python -m app.jobs record-ingest
+        env:
+          SNAPSHOT_DIR: data/snapshot
+      - name: Publish the snapshot as the `snapshot-latest` release asset (overwritten, no history)
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf snapshot.tar.gz -C data/snapshot .
+          gh release view snapshot-latest >/dev/null 2>&1 || \
+            gh release create snapshot-latest --title "Latest price snapshot" --notes "Overwritten by the ingest job."
+          gh release upload snapshot-latest snapshot.tar.gz data/snapshot/meta.json --clobber
+      - name: Commit the enrichment cache and refreshed sample (once a day)
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          python -m app.data.make_sample
+          git config user.name "pricewatch-bot"
+          git config user.email "pricewatch-bot@users.noreply.github.com"
+          # the sample is a few MB: commit it once a day, the (small) enrichment cache every time
+          if git log --since="$(date -u +%F)T00:00:00Z" --format=%h -- data/sample | grep -q .; then
+            git checkout -- data/sample
+            msg="data: enrichment cache $(date -u +%F)"
+          else
+            msg="data: enrichment cache + sample $(date -u +%F)"
+          fi
+          git add data/reference data/sample
+          if ! git diff --cached --quiet; then
+            git commit -m "$msg"
+            git pull --rebase -q && git push
+          fi

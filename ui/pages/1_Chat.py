@@ -4,6 +4,7 @@ import re
 import httpx
 import streamlit as st
 
+from app.analyst.answer import render_claims_markdown
 from app.config import settings
 from app.evals.human import save_judge_feedback
 from components import role
@@ -33,9 +34,12 @@ def bubble(text: str) -> None:
 
 
 def short_text(trace: dict) -> str:
-    """What the bubble shows: just the headline. The full markdown (with details) stays in the
-    message content so it goes back to the agent as history."""
-    return (trace.get("analysis") or {}).get("headline") or trace["answer"]
+    """What the bubble shows: just the claims, or the headline when there are none (e.g. a declined
+    answer). The full markdown stays in the message content so it goes back to the agent as history."""
+    analysis = trace.get("analysis") or {}
+    if not analysis.get("headline"):
+        return trace["answer"]
+    return render_claims_markdown(analysis) or analysis["headline"]
 
 
 def render_answer(trace: dict) -> None:

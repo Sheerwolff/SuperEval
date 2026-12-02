@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -81,3 +81,42 @@ def test_freshness_and_budget():
     assert fired == {"freshness_Victory", "freshness_Yohananof"}
     assert BudgetRule().check(ctx(*frames(1, 1.0), spend_today=1.7, budget=2.0))
     assert BudgetRule().check(ctx(*frames(1, 1.0), spend_today=0.5, budget=2.0)) == []
+
+
+def test_freshness_counts_carried_forward_chains():
+    """A chain carried forward from an earlier snapshot (ok=False, but serving price rows) keeps its real publish
+    time; a chain that failed with nothing to carry is judged by its last good run."""
+    from app.db import IngestRun, SessionLocal, init_db
+    from app.monitor.alerts import freshness_as_of
+
+    init_db()
+    old, carried_pub = datetime(2026, 10, 1, 3, 30), "2026-10-24T12:15"
+    with SessionLocal() as s:
+        s.add_all([
+            IngestRun(created_at=old, chain="T-Carried", ok=True, price_rows=10, latest_price_update=old.isoformat()),
+            IngestRun(created_at=NOW, chain="T-Carried", ok=False, price_rows=10, latest_price_update=carried_pub),
+            IngestRun(created_at=old, chain="T-Failed", ok=True, price_rows=10, latest_price_update=old.isoformat()),
+            IngestRun(created_at=NOW, chain="T-Failed", ok=False, price_rows=0, latest_price_update=None),
+            IngestRun(created_at=NOW, chain="T-Never", ok=False, price_rows=0, latest_price_update=None),
+        ])
+        s.commit()
+        f = freshness_as_of(s, NOW)
+    assert f["T-Carried"] == datetime.fromisoformat(carried_pub)
+    assert f["T-Failed"] == old
+    assert f["T-Never"] is None
+
+
+def test_completeness_flags_missing_and_dropped_chains_and_few_products():
+    from app.data import freshness as fr
+    from app.monitor.rules import CompletenessRule
+
+    now = datetime.now(UTC)
+    chains = {c: {"ok": True, "price_rows": 10, "published_at": (now - timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")}
+              for c in fr.CHAINS.values()}
+    chains["Victory"] = {"ok": False, "price_rows": 0, "error": "store list: no Stores file published"}
+    chains["Yellow"]["published_at"] = (now - timedelta(hours=50)).strftime("%Y-%m-%dT%H:%M")
+    data = fr.assess({"fetched_at": now.isoformat(), "chains": chains, "n_products": 5900}, now).as_dict()
+    fired = {f.metric for f in CompletenessRule().check(ctx(*frames(1, 1.0), data=data))}
+    assert fired == {"served_Victory", "served_Yellow", "products"}
+    assert CompletenessRule().check(ctx(*frames(1, 1.0), data={**data, "sample": True})) == []
+    assert CompletenessRule().check(ctx(*frames(1, 1.0))) == []

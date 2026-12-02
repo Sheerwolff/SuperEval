@@ -6,7 +6,7 @@ import logging
 import urllib.request
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.config import settings
 from app.db import Alert, IngestRun, SessionLocal, Trace, utcnow
@@ -19,9 +19,11 @@ log = logging.getLogger("monitor")
 
 
 def freshness_as_of(session, now: datetime) -> dict:
+    """chain -> publish time of the prices being served. A chain carried forward from an earlier snapshot is recorded
+    with ok=False but still serves price rows, so it counts with its original (older) publish time."""
     rows = session.execute(
         select(IngestRun.chain, func.max(IngestRun.latest_price_update))
-        .where(IngestRun.ok.is_(True), IngestRun.created_at <= now)
+        .where(or_(IngestRun.ok.is_(True), IngestRun.price_rows > 0), IngestRun.created_at <= now)
         .group_by(IngestRun.chain)
     ).all()
     chains = {c for (c,) in session.execute(select(IngestRun.chain).distinct()).all()}
@@ -52,7 +54,20 @@ def build_context(session, now: datetime) -> Context:
         judge=load_judge_frame(now - timedelta(days=8), now, session=session),
         canaries=load_canaries(now - timedelta(days=2), now, session=session),
         kappa=agreement(),
+        data=served_data(),
     )
+
+
+def served_data() -> dict | None:
+    """Freshness and completeness of the snapshot this process serves (None if it can't be loaded)."""
+    try:
+        from app.data.catalog import get_catalog
+        from app.data.freshness import assess
+
+        return assess(get_catalog().meta).as_dict()
+    except Exception:  # noqa: BLE001 - a missing snapshot is reported by the other rules
+        log.exception("could not assess the served snapshot")
+        return None
 
 
 def run_monitors(now: datetime | None = None, notify: bool = True, ctx: Context | None = None) -> dict:

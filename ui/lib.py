@@ -174,6 +174,32 @@ def api(method: str, path: str, **kw):
         return None
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def data_status() -> dict | None:
+    """The served price data's freshness (/health "data"); None when the API is unreachable."""
+    try:
+        r = httpx.get(settings.api_url + "/health", timeout=10)
+        r.raise_for_status()
+        return r.json().get("data")
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def data_status_line() -> None:
+    """One line: as of when, how many chains and products, and what's missing (app.data.freshness)."""
+    d = data_status()
+    if not d:
+        return
+    oldest = max((c["age_hours"] for c in d["chains"].values() if c["status"] in ("fresh", "aging")), default=None)
+    line = (f"Prices: {len(d['served'])} chains, {d['n_products']:,} products"
+            + (f", oldest {oldest:.0f}h old" if oldest is not None else "")
+            + (" · committed sample (offline)" if d["source"] == "sample" else ""))
+    if d["full"] or d["source"] == "sample":
+        st.caption(line)
+    else:
+        st.warning(f"{line}. Not complete: {'; '.join(d['problems'])}.")
+
+
 # ---- data ----------------------------------------------------------------
 @st.cache_data(ttl=10, show_spinner=False)
 def frames(days: float = 30) -> tuple[pd.DataFrame, pd.DataFrame]:

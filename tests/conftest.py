@@ -5,6 +5,9 @@ import tempfile
 from pathlib import Path
 
 os.environ["DATABASE_URL"] = f"sqlite:///{(Path(tempfile.mkdtemp(prefix='supereval-tests-')) / 'test.db').as_posix()}"
+# no snapshot downloads from tests (the API would otherwise fetch the published snapshot at startup)
+os.environ["SNAPSHOT_REPO"] = ""
+os.environ["SNAPSHOT_REFRESH_MINUTES"] = "0"
 
 import pytest  # noqa: E402
 

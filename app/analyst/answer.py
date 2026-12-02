@@ -34,20 +34,34 @@ class Answer(BaseModel):
 
 
 def render_markdown(a: Answer | dict, he: bool = False) -> str:
-    """Full plain-language rendering: the headline, then the details. This is what goes into the
+    """Full plain-language rendering: the answer, then the details. This is what goes into the
     trace and the chat history, so follow-up questions can see the details."""
     a = a if isinstance(a, dict) else a.model_dump()
     details = render_details_markdown(a, he)
-    return a["headline"] + ("\n\n" + details if details else "")
+    return render_summary_markdown(a) + ("\n\n" + details if details else "")
+
+
+def render_summary_markdown(a: Answer | dict) -> str:
+    """What the chat bubble shows: the headline plus the claims (the numbers that answer the
+    question). The headline alone is often too terse to be the answer."""
+    a = a if isinstance(a, dict) else a.model_dump()
+    claims = render_claims_markdown(a)
+    return a["headline"] + ("\n\n" + claims if claims else "")
+
+
+def render_claims_markdown(a: Answer | dict) -> str:
+    """The claims as a bullet list ("" if none, or if the answer was declined)."""
+    a = a if isinstance(a, dict) else a.model_dump()
+    if not a.get("claims") or a.get("declined"):
+        return ""
+    return "\n".join(f"- {c['text']}" for c in a["claims"])
 
 
 def render_details_markdown(a: Answer | dict, he: bool = False) -> str:
-    """Everything except the headline: claims, method, assumptions and caveats ("" if none).
-    The chat shows this in a collapsed Details section under the headline."""
+    """The supporting context: method, assumptions and caveats ("" if none).
+    The chat shows this in a collapsed Details section under the answer."""
     a = a if isinstance(a, dict) else a.model_dump()
     parts = []
-    if a.get("claims") and not a.get("declined"):
-        parts.append("\n".join(f"- {c['text']}" for c in a["claims"]))
     labels = ("שיטה", "הנחות", "הסתייגויות") if he else ("Method", "Assumptions", "Caveats")
     if a.get("method") and not a.get("declined"):
         parts.append(f"**{labels[0]}:** {a['method']}")

@@ -94,3 +94,45 @@ def test_refresh_loop_reloads_after_a_download(monkeypatch):
     with pytest.raises(SystemExit):
         live.refresh_loop(60, lambda: next(results), lambda: new.append(1))
     assert sleeps[0] == 3600 and new == [1]
+
+
+def test_a_chain_past_45h_stops_being_served(snap):
+    """A downloaded snapshot (not the sample) whose chain passes the age limit: the stamp changes and the
+    catalog and semantic layer drop that chain."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.analyst.semantic import Semantic
+    from app.data.catalog import Catalog
+
+    meta = json.loads((snap / "meta.json").read_text(encoding="utf-8"))
+    meta.pop("sample")
+    now = datetime.now(UTC)
+    for m in meta["chains"].values():
+        if m.get("price_rows"):
+            m["published_at"] = (now - timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M")
+    (snap / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    before = live.snapshot_stamp()
+    assert before[2] == () and "Shufersal" in Catalog(snap).chains
+
+    meta["chains"]["Shufersal"]["published_at"] = (now - timedelta(hours=46)).strftime("%Y-%m-%dT%H:%M")
+    (snap / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    after = live.snapshot_stamp()
+    assert after[:2] == before[:2] and after[2] == ("Shufersal",)
+    cat = Catalog(snap)
+    assert "Shufersal" not in cat.chains and "Rami Levy" in cat.chains
+    assert cat.expired == ("Shufersal",) and "Shufersal" not in set(cat.stores.chain)
+    sem = Semantic(snap)
+    assert sem.con.execute("SELECT count(*) FROM prices WHERE chain = 'Shufersal'").fetchone()[0] == 0
+    assert sem.con.execute("SELECT count(*) FROM promos WHERE chain = 'Shufersal'").fetchone()[0] == 0
+
+
+def test_refresh_loop_checks_right_away_when_asked(monkeypatch):
+    calls = []
+
+    def sleep(s):
+        raise SystemExit
+
+    monkeypatch.setattr(live.time, "sleep", sleep)
+    with pytest.raises(SystemExit):
+        live.refresh_loop(30, lambda: calls.append(1) or "downloaded snapshot z", lambda: calls.append(2), first=True)
+    assert calls == [1, 2]

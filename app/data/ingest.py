@@ -7,9 +7,13 @@ Scope: 8 chains; the cities where at least MIN_CHAINS_PER_CITY of them have stor
 (those are the ones worth comparing). Two phases: store lists first (to pick cities
 across all chains), then price and promo files for the picked stores only.
 
-Each chain's download is retried with backoff. A chain that still fails is carried forward from the
-previous snapshot (--previous) for up to MAX_CARRY_DAYS, marked in meta.json with `carried_from`; it
-keeps its old `published_at`, so the freshness monitor still flags it as stale.
+Each chain's download is retried with backoff. When a chain's store list can't be fetched, the previous
+snapshot's list is reused (stores rarely change; up to STORE_LIST_MAX_DAYS). When its prices can't be fetched,
+the chain is carried forward from the previous snapshot (--previous), marked in meta.json with `carried_from`,
+but only while its prices are younger than freshness.MAX_AGE_HOURS (45h, by their original `published_at`);
+older, the chain is dropped. `meta["freshness"]` records the verdict (app.data.freshness).
+
+    python -m app.data.ingest --probe VICTORY_NEW_SOURCE HAZI_HINAM KING_STORE   # can these chains be fetched?
 """
 from __future__ import annotations
 
@@ -24,27 +28,16 @@ from pathlib import Path
 
 import pandas as pd
 
+from app.data.freshness import CHAINS, MAX_AGE_HOURS, MAX_PRODUCTS, assess, chain_published, parse_time
 from app.data.xml_parse import file_timestamp, parse_prices, parse_promos, parse_stores
 
 log = logging.getLogger("ingest")
 
-# scraper enum name -> display name used everywhere in the app
-CHAINS = {
-    "SHUFERSAL": "Shufersal",
-    "RAMI_LEVY": "Rami Levy",
-    "VICTORY_NEW_SOURCE": "Victory",
-    "YOHANANOF": "Yohananof",
-    "OSHER_AD": "Osher Ad",
-    "TIV_TAAM": "Tiv Taam",
-    "YELLOW": "Yellow",
-    "HAZI_HINAM": "Hazi Hinam",
-}
 MIN_CHAINS_PER_CITY = 5
 MAX_CITIES = 25
 STORES_PER_CITY = 2
 RETRY_BACKOFF_S = (30, 120)  # waits between attempts: 3 attempts per chain and phase
-MAX_CARRY_DAYS = 7  # older carried data is dropped instead of served
-MAX_PRODUCTS = 6000
+STORE_LIST_MAX_DAYS = 30  # a reused store list older than this is not trusted
 
 
 def _scrape(scraper: str, file_types: list[str], dump_dir: Path, regex: str | None = None, limit=None) -> Path:
@@ -94,11 +87,28 @@ class Previous:
         m = self.meta.get("chains", {}).get(chain, {})
         return m.get("carried_from") or (self.meta.get("fetched_at") if m.get("ok") else None)
 
+    def age_hours(self, chain: str, now: datetime) -> float | None:
+        """Age of the chain's prices by their original publish time (carries keep it)."""
+        published = chain_published(self.meta.get("chains", {}).get(chain, {}))
+        return None if published is None else (now - published).total_seconds() / 3600
+
     def usable(self, chain: str, now: datetime) -> bool:
+        """Prices to carry forward: present and younger than MAX_AGE_HOURS."""
         if not self.ok or not (self.stores.chain == chain).any() or not (self.prices.chain == chain).any():
             return False
-        since = self.carried_from(chain)
-        return bool(since) and (now - datetime.fromisoformat(since)).days < MAX_CARRY_DAYS
+        age = self.age_hours(chain, now)
+        return age is not None and age < MAX_AGE_HOURS
+
+    def stores_from(self, chain: str) -> str | None:
+        """When the chain's store list in the previous snapshot was really fetched (follows earlier reuse)."""
+        m = self.meta.get("chains", {}).get(chain, {})
+        return m.get("stores_from") or m.get("carried_from") or self.meta.get("fetched_at")
+
+    def store_list_usable(self, chain: str, now: datetime) -> bool:
+        if not self.ok or not (self.stores.chain == chain).any():
+            return False
+        since = parse_time(self.stores_from(chain))
+        return since is not None and (now - since).days < STORE_LIST_MAX_DAYS
 
     def stores_for(self, chain: str) -> pd.DataFrame:
         return self.stores[self.stores.chain == chain].drop(columns=["selected"], errors="ignore")
@@ -121,6 +131,11 @@ class Previous:
 
 def _files(dump_dir: Path, prefix: str) -> list[Path]:
     return sorted(p for p in dump_dir.rglob(f"{prefix}*.xml"))
+
+
+def newest(files: list[Path]) -> Path:
+    """The most recently published file (by the time in its name; the listing order is not reliable)."""
+    return max(files, key=lambda f: (file_timestamp(f) or "", f.name))
 
 
 def pick_cities(stores: pd.DataFrame) -> list[str]:
@@ -151,7 +166,8 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
     carried: set[str] = set()  # chains served from the previous snapshot
 
     def carry(chain: str, error: str) -> bool:
-        """Use the previous snapshot's stores for a chain that failed today. False if there are none."""
+        """Serve the previous snapshot's prices for a chain that failed today, while they are under 45h old.
+        False if there are none or they are too old."""
         if not prev.usable(chain, now):
             return False
         log.warning("%s: carrying forward data from %s (%s)", chain, prev.carried_from(chain), error)
@@ -160,6 +176,15 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
         carried.add(chain)
         return True
 
+    def fail(chain: str, error: str) -> None:
+        """Carry the chain forward if its previous prices are young enough; otherwise it stays out."""
+        if carry(chain, error):
+            return
+        age = prev.age_hours(chain, now) if prev.ok else None
+        if age is not None:
+            error += f"; previous prices {age:.0f}h old (limit {MAX_AGE_HOURS:.0f}h), dropped"
+        chain_meta.setdefault(chain, {}).update(ok=False, error=error)
+
     try:
         # phase 1: store lists for every chain
         for scraper, chain in CHAINS.items():
@@ -167,19 +192,23 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
             chain_dir.mkdir()
 
             def store_list(scraper=scraper, chain=chain, chain_dir=chain_dir) -> pd.DataFrame:
-                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], chain_dir, limit=1)
+                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], chain_dir)
                 store_files = _files(chain_dir, "Stores")
                 if not store_files:
                     raise RuntimeError("no Stores file published")
-                return pd.DataFrame(parse_stores(store_files[-1], chain))
+                return pd.DataFrame(parse_stores(newest(store_files), chain))
 
+            stores_from = fetched_at
             try:
                 stores = _with_retries(f"{chain} store list", store_list)
             except Exception as exc:
                 log.error("%s: store list failed: %s", chain, exc)
-                if not carry(chain, f"store list: {exc}"):
-                    chain_meta[chain] = {"ok": False, "error": f"store list: {exc}"}
-                continue
+                if not prev.store_list_usable(chain, now):
+                    fail(chain, f"store list: {exc}")
+                    continue
+                stores_from = prev.stores_from(chain)
+                log.warning("%s: reusing the store list from %s", chain, stores_from)
+                stores = prev.stores_for(chain)
             all_stores.append(stores)
             chain_meta[chain] = {
                 "ok": False,
@@ -187,6 +216,8 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
                 "stores_missing_city_field": int((stores.city_source != "field").sum()),
                 "stores_city_unresolved": int(stores.city.isna().sum()),
             }
+            if stores_from != fetched_at:
+                chain_meta[chain]["stores_from"] = stores_from
         cities = pick_cities(pd.concat(all_stores, ignore_index=True))
         log.info("cities (%d): %s", len(cities), cities)
 
@@ -200,9 +231,10 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
                 chain_meta[chain]["error"] = "no stores in the selected cities"
                 continue
             chain_dir = work / scraper
-            ids = "|".join(sorted(set(picked.store_id)))
+            chain_dir.mkdir(exist_ok=True)
 
-            def price_files_for(scraper=scraper, chain_dir=chain_dir, ids=ids) -> list[Path]:
+            def price_files_for(store_ids: set[str], scraper=scraper, chain_dir=chain_dir) -> list[Path]:
+                ids = "|".join(sorted(store_ids))
                 for old in _files(chain_dir, "PriceFull") + _files(chain_dir, "PromoFull"):
                     old.unlink()  # no half-downloaded files from a failed attempt
                 _scrape(scraper, [FileTypesFilters.PRICE_FULL_FILE.name, FileTypesFilters.PROMO_FULL_FILE.name],
@@ -213,17 +245,30 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
                 return files
 
             try:
-                price_files = _with_retries(f"{chain} prices", price_files_for)
+                price_files = _with_retries(f"{chain} prices", lambda ids=set(picked.store_id): price_files_for(ids))
             except Exception as exc:
-                log.error("%s: price download failed: %s", chain, exc)
-                if not carry(chain, f"prices: {exc}"):
-                    chain_meta[chain]["error"] = f"prices: {exc}"
-                continue
+                # the picked stores may not have published yet: try every store of the chain in the selected
+                # cities once, then keep STORES_PER_CITY of those that did publish
+                others = set(stores[stores.city.isin(cities)].store_id)
+                price_files = None
+                if others - set(picked.store_id):
+                    log.warning("%s: no prices for the picked stores (%s); trying all %d stores in the cities",
+                                chain, exc, len(others))
+                    try:
+                        price_files = price_files_for(others)
+                    except Exception as exc2:  # noqa: BLE001 - reported with the first error below
+                        log.error("%s: wider price download failed too: %s", chain, exc2)
+                if not price_files:
+                    log.error("%s: price download failed: %s", chain, exc)
+                    fail(chain, f"prices: {exc}")
+                    continue
             frames = [pd.DataFrame(parse_prices(f, chain)) for f in price_files]
             prices = pd.concat([f for f in frames if not f.empty], ignore_index=True) if frames else pd.DataFrame()
             published = max((t for t in map(file_timestamp, price_files) if t), default=None)
             promos = [r for f in _files(chain_dir, "PromoFull") for r in parse_promos(f, chain)]
             got = set(prices.store_id) if len(prices) else set()
+            if not set(picked.store_id) & got:  # the wider fallback: pick among the stores that did publish
+                picked = select_stores(stores[stores.store_id.isin(got)], cities)
             picked = picked[picked.store_id.isin(got)]
             prices = prices[prices.store_id.isin(set(picked.store_id))] if len(prices) else prices
             log.info("%s: %d stores, %d price rows, %d promos", chain, len(picked), len(prices), len(promos))
@@ -317,8 +362,54 @@ def run(out_dir: Path, previous: Path | None = None) -> dict:
         "n_prices": len(prices_df),
         "n_promos": len(promos_df),
     }
+    verdict = assess(meta, now)
+    meta["freshness"] = {"full": verdict.full, "served": verdict.served, "expired": verdict.expired,
+                         "problems": verdict.problems}
+    if not verdict.full:
+        log.warning("snapshot is not full: %s", "; ".join(verdict.problems))
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return meta
+
+
+def probe(scrapers: list[str], cities: list[str]) -> dict:
+    """Can these chains be fetched right now? Store list plus one PriceFull file each; nothing is written.
+    Used to check a scraper upgrade and to screen replacement chains (stores in our cities)."""
+    from il_supermarket_scarper import FileTypesFilters
+
+    out = {}
+    for scraper in scrapers:
+        chain = CHAINS.get(scraper, scraper)
+        work = Path(tempfile.mkdtemp(prefix=f"probe-{scraper}-"))
+        res: dict = {"chain": chain}
+        try:
+            try:
+                _scrape(scraper, [FileTypesFilters.STORE_FILE.name], work)
+                files = _files(work, "Stores")
+                res["store_files"] = len(files)
+                if files:
+                    stores = pd.DataFrame(parse_stores(newest(files), chain))
+                    res["newest_store_file"] = newest(files).name
+                    res["stores"] = len(stores)
+                    res["stores_in_our_cities"] = int(stores.city.isin(cities).sum()) if len(stores) else 0
+                    res["our_cities_covered"] = int(stores.city[stores.city.isin(cities)].nunique()) if len(stores) else 0
+            except Exception as exc:  # noqa: BLE001 - a probe reports, it doesn't stop
+                res["store_error"] = f"{type(exc).__name__}: {exc}"
+            try:
+                _scrape(scraper, [FileTypesFilters.PRICE_FULL_FILE.name], work, limit=1)
+                files = _files(work, "PriceFull")
+                res["price_files"] = len(files)
+                if files:
+                    res["newest_price_file"] = newest(files).name
+                    res["published_at"] = file_timestamp(newest(files))
+                    res["price_rows"] = len(parse_prices(newest(files), chain))
+            except Exception as exc:  # noqa: BLE001
+                res["price_error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        res["ok"] = bool(res.get("stores")) and bool(res.get("price_rows"))
+        log.info("probe %s: %s", scraper, res)
+        out[scraper] = res
+    return out
 
 
 def main() -> None:
@@ -326,11 +417,19 @@ def main() -> None:
     ap.add_argument("--out", default="data/snapshot")
     ap.add_argument("--previous", default=None,
                     help="the last published snapshot, to carry forward chains that fail today")
+    ap.add_argument("--probe", nargs="+", metavar="SCRAPER",
+                    help="only check whether these scrapers (enum names) can be fetched; writes nothing")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     for noisy in ("Logger", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    print(json.dumps(run(Path(args.out), Path(args.previous) if args.previous else None),ensure_ascii=False, indent=2, default=str))
+    if args.probe:
+        prev = Previous(Path(args.previous) if args.previous else None)
+        cities = prev.meta.get("cities", []) if prev.ok else []
+        result = probe(args.probe, cities)
+    else:
+        result = run(Path(args.out), Path(args.previous) if args.previous else None)
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import streamlit as st
 
 from components import connect_card
-from lib import setup
+from lib import data_status_line, setup
 
 setup("Home", "🛒")
 
@@ -15,4 +15,5 @@ st.markdown(
 """,
     unsafe_allow_html=True,
 )
+data_status_line()
 connect_card()
