@@ -5,65 +5,232 @@ from lib import palette, setup
 setup("Architecture", "🧭")
 P = palette()
 st.markdown("## 🧭 How it's built, and why")
-st.caption("Purpose → failure modes → success criteria → evals. Every check on this site exists because of a specific "
-           "way an analysis, or the judge grading it, can go wrong.")
+st.caption("Two parts: an agent that answers questions about grocery prices, and a judge that checks its answers. "
+           "Every check on this site exists because of a specific way an answer, or the judge grading it, can go wrong.")
 
-st.graphviz_chart(
+st.markdown(
     """
-digraph G {
-  rankdir=TB; bgcolor="transparent"; nodesep=0.35; ranksep=0.45;
+**Purpose: answer analytical questions about grocery prices in Israel, correctly, honestly, and with the method
+shown.** For example: *"Which chain is really cheapest in Haifa?"*, *"Which products have the biggest gap between
+chains?"*, *"How common are promotions at each chain?"* The answer is a plain-language headline for consumers, with
+the method and SQL one click away for analysts. The data is a daily snapshot of the price files 8 chains must publish
+under the Price Transparency law.
+"""
+)
+
+FONT = "IBM Plex Mono, Consolas, monospace"
+HEAD = f"""
+  rankdir=LR; bgcolor="transparent"; nodesep=0.3; ranksep=0.6; compound=true;
   node [shape=box, style="filled", fillcolor="@SURFACE", color="@INK", penwidth=1.2,
-        fontcolor="@INK", fontname="IBM Plex Mono, Consolas, monospace", fontsize=10, margin="0.2,0.08"];
-  edge [color="@MUTED", fontcolor="@MUTED", fontname="IBM Plex Mono, Consolas, monospace", fontsize=9];
-  gov   [label="8 chains' XML feeds\\n(Price Transparency law)"];
-  sem   [label="Semantic layer (DuckDB, read-only)\\nstores · products · prices · promos\\ncanonical metric macros"];
-  user  [label="Chat visitors · synthetic traffic"];
-  api   [label="FastAPI\\nchat stream · golden-set runs · calibration\\ncost guard: $1 per user per day"];
-  agent [label="Analyst agent\\nrun_sql → submit_answer\\n(claims cite query ids)"];
-  l1    [label="Layer 1 · rule checks\\ngrounding re-execution · SQL lint\\ncanonical cross-check · declines\\n100% of traffic"];
-  judge [label="LLM judge (gpt-5)\\n30% sample\\n+ ground-truth evidence"];
-  ev    [label="Ground-truth evidence\\nreviewed reference query\\nor canonical chain index"];
-  fb    [label="Chat feedback\\nagree / disagree with the verdicts"];
-  gold  [label="Golden set\\nquestions + reference SQL\\nread → trace → judge → approve"];
-  evals [label="Agent Evals\\nlive golden-set test · success criteria"];
-  jv    [label="Judge Validation\\nconfusion matrix vs human gold set\\nwith/without evidence · missed failures"];
-  db    [label="Postgres\\ntraces · evals · judgments · alerts"];
-  mon   [label="Monitors (background)\\nWilson SLOs · z-score · PSI · canaries\\nfreshness · spend"];
-  gov -> sem;
-  user -> api -> agent;
-  agent -> sem [label="SQL"];
-  agent -> l1 [label="trace"];
-  sem -> l1 [label="re-run cited queries", style=dashed];
-  agent -> judge;
-  ev -> judge [label="facts", style=dashed];
-  sem -> ev [style=dashed];
-  gold -> ev [label="approved items\\n(calibrate)", style=dashed];
-  user -> fb;
-  fb -> gold [label="disagreement\\n→ draft"];
-  evals -> agent [label="test run"];
-  gold -> evals [label="questions"];
-  evals -> gold [label="answers to review", style=dashed];
-  gold -> jv [label="owner labels"];
-  judge -> jv;
-  fb -> jv;
-  l1 -> db; judge -> db; db -> mon -> db;
+        fontcolor="@INK", fontname="{FONT}", fontsize=10, margin="0.2,0.08"];
+  edge [color="@MUTED", fontcolor="@MUTED", fontname="{FONT}", fontsize=9];
+"""
+INPUTS = f'fontname="{FONT}"; fontsize=10; fontcolor="@MUTED"; style="dashed"; color="@MUTED";'
+LOOP = f'fontname="{FONT}"; fontsize=10; fontcolor="@INK"; style="rounded,filled"; fillcolor="@TINT"; color="@INK"; ' \
+       'penwidth=1.2;'
+
+
+def themed(dot: str) -> str:
+    dot = dot.replace("@HEAD", HEAD).replace("@INPUTS", INPUTS).replace("@LOOP", LOOP)
+    dot = dot.replace("</TD>", "&#160;&#160;</TD>")  # Graphviz measures text narrower than the browser draws it
+    for key in ("surface", "ink", "muted", "tint", "blue"):
+        dot = dot.replace(f"@{key.upper()}", P[key])
+    return dot
+
+
+# ---------------------------------------------------------------- the agent
+st.markdown("## 1 · The agent")
+st.caption("One OpenAI function-calling loop. Each step the model must call a tool: it writes SQL, runs it, reads the "
+           "result, and repeats until it submits a structured answer (at most 10 steps).")
+st.graphviz_chart(
+    themed("""
+digraph Agent {
+  @HEAD
+  subgraph cluster_in {
+    label="Inputs"; @INPUTS
+    q  [label="User question\\n+ last 6 chat turns"];
+    sp [label="System prompt\\n(versioned: a1, a2)"];
+    sc [label="Schema\\ntables · columns · macros"];
+  }
+
+  subgraph cluster_loop {
+    label="Agent loop · up to 10 steps"; @LOOP
+    llm [label="LLM (tool call required)\\n\\n1. writes a SQL query\\n2. runs it\\n3. reads the result\\n→ again, or answer"];
+  }
+
+  db [shape=cylinder, label="DuckDB\\nsemantic layer, read-only\\n1 SELECT · 200-row cap · timeout"];
+
+  ans [shape=plain, label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="@SURFACE" COLOR="@INK">
+      <TR><TD ALIGN="LEFT"><B>Answer object</B></TD></TR>
+      <TR><TD ALIGN="LEFT">headline</TD></TR>
+      <TR><TD ALIGN="LEFT">claims: text · value · unit · query_id</TD></TR>
+      <TR><TD ALIGN="LEFT">method</TD></TR>
+      <TR><TD ALIGN="LEFT">assumptions · caveats</TD></TR>
+      <TR><TD ALIGN="LEFT">chart spec (optional)</TD></TR>
+      <TR><TD ALIGN="LEFT">declined</TD></TR>
+    </TABLE>>];
+
+  out [label="Answer in chat\\nheadline + claims\\ndetails · chart"];
+
+  q -> llm [lhead=cluster_loop];
+  sp -> llm [lhead=cluster_loop];
+  sc -> llm [lhead=cluster_loop];
+  llm -> db [label="run_sql(sql)", color="@BLUE", fontcolor="@BLUE"];
+  db -> llm [label="rows + query id\\n(q1, q2, …)", style=dashed];
+  llm -> ans [label="submit_answer", color="@BLUE", fontcolor="@BLUE"];
+  ans -> llm [label="invalid → error,\\ntry again", style=dashed];
+  ans -> out [label="render"];
 }
-""".replace("@SURFACE", P["surface"]).replace("@INK", P["ink"]).replace("@MUTED", P["muted"]),
+"""),
+    use_container_width=True,
+)
+st.markdown(
+    """
+- **Every number is a claim tied to a query id.** That's what makes the answer checkable: grounding re-runs the cited
+  query and looks for the value in its result.
+- **The schema is in the prompt**, so the model writes SQL against the real tables and the canonical metric macros
+  (like the matched-basket chain price index).
+- **Errors go back to the model**: a failing query or an answer that doesn't fit the schema is returned as a tool
+  result, so it can fix it within the step budget. No answer after 10 steps counts as a failure.
+- **Every run is saved as a trace** (question, every query with its result, the answer, tokens, latency), which is
+  what the judge reads.
+
+#### Design decisions
+**Model-written SQL, safely.** The DuckDB connection is read-only, takes a single SELECT, has external access
+disabled, a timeout and a row cap. Charts are declarative specs rendered by the app; no model-written code runs.
+
+**Golden questions, not golden answers.** Prices change daily, so the golden set fixes *questions* with *reference
+SQL*, and the expected answer is computed from today's snapshot. It starts from generated questions and grows from
+real traffic: anyone can add an answer from the Golden set page, and every disagreement in Chat becomes a draft. The
+owner approves items by working through a test answer: read the question and answer, read the trace, judge it, approve.
+Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
+
+**Tested live, reviewed like traffic.** Agent Evals runs the live agent on the golden set in the background. Every
+answer is saved as a *golden* trace, so it can be reviewed on the Golden set page, but it's kept out of the
+live-traffic metrics and the human override rate. Its cost still counts toward spend.
+"""
+)
+
+# ---------------------------------------------------------------- the judge
+st.markdown("## 2 · The judge")
+st.caption("Every answer goes through deterministic rule checks; a 30% sample also goes to an LLM judge (gpt-5) that "
+           "gets independently retrieved ground truth. The judge is itself checked against the owner's verdicts.")
+st.graphviz_chart(
+    themed("""
+digraph Judge {
+  @HEAD
+  subgraph cluster_in {
+    label="Inputs"; @INPUTS
+    trace  [label="Agent trace"];
+    rubric [label="System prompt (Rubric)"];
+    ev     [label="Golden Set"];
+  }
+
+  l1 [label="Rule checks · every answer\\ngrounding · SQL health · method lint\\ncanonical check · chart lint\\ndeclines · assumptions\\nlanguage · latency"];
+
+  subgraph cluster_judge {
+    label="LLM judge · gpt-5 · structured output"; @LOOP
+    judge [label="reads question, queries\\nand answer against\\nthe rubric and evidence"];
+  }
+
+  verdict [shape=plain, label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="@SURFACE" COLOR="@INK">
+      <TR><TD ALIGN="LEFT"><B>Verdict</B></TD></TR>
+      <TR><TD ALIGN="LEFT">reasoning (written first)</TD></TR>
+      <TR><TD ALIGN="LEFT">grounded: yes / no</TD></TR>
+      <TR><TD ALIGN="LEFT">method_validity 1–5</TD></TR>
+      <TR><TD ALIGN="LEFT">answers_question 1–5</TD></TR>
+      <TR><TD ALIGN="LEFT">caveats_quality 1–5</TD></TR>
+      <TR><TD ALIGN="LEFT">clarity 1–5</TD></TR>
+    </TABLE>>];
+
+  pf [label="Pass / fail\\ngroundedness · method ≥ 4\\nhelpfulness ≥ 4 · caveats ≥ 4"];
+  db [shape=cylinder, label="Postgres\\ntraces · eval results"];
+
+  trace -> l1 [label="100%"];
+  trace -> judge [label="30% sample", lhead=cluster_judge, color="@BLUE", fontcolor="@BLUE"];
+  rubric -> judge [lhead=cluster_judge];
+  ev -> judge [lhead=cluster_judge, style=dashed];
+  judge -> verdict;
+  verdict -> pf;
+  pf -> db;
+  l1 -> db;
+}
+"""),
     use_container_width=True,
 )
 
 st.markdown(
     """
-### Purpose
-**Answer analytical questions about grocery prices in Israel: correctly, honestly, and with the method shown.**
-Typical questions:
-- "Which chain is really cheapest in Haifa?"
-- "Which products have the biggest gap between chains?"
-- "How common are promotions at each chain?"
+- **Rule checks first, on every answer.** They're cheap and exact: grounding re-runs each cited query and looks for
+  the claimed value; method lint catches known traps; the canonical check compares a named cheapest chain with the
+  matched-basket index.
+- **The judge covers what rules can't see**: does it answer the question, is the method sound, are the caveats
+  honest, is it clear. It writes its reasoning before the scores, and each score has anchored levels.
+- **A stronger model than the agent** (gpt-5 judging gpt-5-mini), on a sample to keep cost down.
+"""
+)
 
-The answer is a plain-language headline for consumers, with the method and SQL one click away for analysts. SuperEval
-is everything around that agent that proves the answers are right, and keeps proving it in production.
+st.markdown("#### Checking the judge")
+st.caption("A judge that drifts lenient makes the agent look better than it is, so its verdicts are measured too.")
+st.graphviz_chart(
+    themed("""
+digraph Check {
+  @HEAD
+  verdicts [shape=cylinder, label="Judge verdicts\\n(Postgres)"];
 
+  subgraph cluster_val {
+    label="On demand · Judge Validation page"; @LOOP
+    owner [label="Owner verdicts\\ncorrect / wrong\\n(Golden set page)"];
+    chat  [label="Chat feedback\\nagree / disagree"];
+    jv    [label="Confusion matrix vs gold set\\nrecall first · missed failures"];
+    cal   [label="Calibrate (owner)\\nre-judge the gold set\\nwith vs without evidence"];
+    owner -> jv; chat -> jv [label="disagreements"]; jv -> cal;
+  }
+  ev [label="Evidence set\\nfor the live judge"];
+
+  subgraph cluster_mon {
+    label="Background · judge monitor"; @INPUTS
+    truth [label="Rule-check failures\\n(free truth labels)"];
+    can   [label="16 canaries\\nknown verdicts,\\nre-judged daily"];
+    mon   [label="recall on known-bad\\ncanary accuracy · flip rate\\nlength & language bias"];
+    truth -> mon; can -> mon;
+  }
+  alerts [label="Alerts"];
+
+  verdicts -> jv [lhead=cluster_val];
+  verdicts -> mon;
+  cal -> ev [label="approved golden\\nquestions", color="@BLUE", fontcolor="@BLUE"];
+  mon -> alerts;
+}
+"""),
+    use_container_width=True,
+)
+st.markdown(
+    """
+
+#### Design decisions
+**Give the judge ground truth.** A judge that only sees the agent's own queries can check consistency, not
+correctness. So it also gets records retrieved independently of the agent: the reviewed reference query of a matching
+golden question, or the canonical chain price index for chain comparisons. When nothing reliable exists, it gets
+nothing rather than a guess. **Calibrate** refreshes that evidence set from the approved golden questions and re-judges
+the gold set with and without evidence, so the ablation shows whether it helps.
+
+**Evaluate the evaluator.** A judge that silently goes lenient makes the agent look *better*. Judge Validation compares
+the judge with the owner's own verdicts on the gold set (recall first, since missing a wrong answer is the costly
+error). In the background, the rule checks act as free truth labels, 16 canaries with known verdicts are re-judged
+daily, and flip rate and bias (answer length, Hebrew vs English) are tracked.
+
+**Humans close the loop.** Chat visitors can agree or disagree with the verdicts; a disagreement becomes a draft
+golden item, and failures no check caught are listed on Judge Validation.
+"""
+)
+
+# ---------------------------------------------------------------- across both
+st.markdown("## Across both")
+st.markdown(
+    """
 ### Failure modes → evals
 | Failure mode | How it's caught |
 |---|---|
@@ -82,40 +249,16 @@ is everything around that agent that proves the answers are right, and keeps pro
 Shown on Agent Evals, each with its definition on hover:
 - **Accuracy:** share of golden-set questions answered correctly in the latest live test.
 - **Helpfulness:** the judge's 1–5 rating of whether an answer addresses the question.
-- **Grounding · SQL health · Sound method · Correct declines:** the Layer 1 rule checks on live traffic.
+- **Grounding · SQL health · Sound method · Correct declines:** the rule checks on live traffic.
 - **Latency p95** and **cost per completed task** (agent + judge spend ÷ completed answers).
 - **Human override rate:** share of human-reviewed answers judged wrong.
 
 A composite would hide trade-offs, like a cheaper model that's less grounded.
 
-### Design decisions
-**Golden questions, not golden answers.** Prices change daily, so the golden set fixes *questions* with *reference
-SQL*, and the expected answer is computed from today's snapshot. It starts from generated questions and grows from
-real traffic: anyone can add an answer from the Golden set page, and every disagreement in Chat becomes a draft. The
-owner approves items by working through a test answer: read the question and answer, read the trace, judge it, approve.
-Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
-
-**Tested live, reviewed like traffic.** Agent Evals runs the live agent on the golden set in the background. Every
-answer is saved as a *golden* trace, so it can be reviewed on the Golden set page, but it's kept out of the
-live-traffic metrics and the human override rate. Its cost still counts toward spend.
-
-**Two layers: evaluate the evaluator.** A judge that silently goes lenient makes the analyst look *better*. Judge
-Validation compares the judge with the owner's own verdicts on the gold set (recall first, since missing a wrong answer
-is the costly error). In the background, the deterministic checks act as free truth labels, 16 canaries with known
-verdicts are re-judged daily, and flip rate and bias are tracked.
-
-**Give the judge ground truth.** A judge that only sees the agent's own queries can check consistency, not
-correctness. So it also gets records retrieved independently of the agent: the reviewed reference query of a matching
-golden question, or the canonical chain price index for chain comparisons. When nothing reliable exists, it gets
-nothing rather than a guess. **Calibrate** refreshes that evidence set from the approved golden questions and re-judges
-the gold set with and without evidence, so the ablation shows whether it helps.
-
-**Statistically honest alerts.** Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the
-SLO. Anomalies need z > 3 *and* a ≥ 50% effect. Alert quality is tested by replaying a seeded month with six
-incidents under five random seeds.
-
-**Model-written SQL, safely.** The DuckDB connection is read-only, takes a single SELECT, has external access
-disabled, a timeout and a row cap. Charts are declarative specs rendered by the app; no model-written code runs.
+### Operations
+**Statistically honest alerts.** Background monitors track SLOs, anomalies, drift (PSI), canaries, data freshness and
+spend. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
+*and* a ≥ 50% effect. Alert quality is tested by replaying a seeded month with six incidents under five random seeds.
 
 **A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and judge
 calibration. Past it, chat is answered by a simulator that runs real SQL on the real snapshot, labelled as such, and
@@ -123,7 +266,7 @@ paid runs are refused. Calibrating is owner-only.
 
 ### Stack
 Python · FastAPI (SSE, background jobs) · OpenAI SDK (function calling, Structured Outputs) · DuckDB · SQLAlchemy
-(SQLite locally, Neon Postgres in production) · Streamlit + Plotly + Graphviz · GitHub Actions · Docker on Google Cloud Run (built by Cloud Build on every
-push).
+(SQLite locally, Neon Postgres in production) · Streamlit + Plotly + Graphviz · GitHub Actions · Docker on Google
+Cloud Run (built by Cloud Build on every push).
 """
 )
