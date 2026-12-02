@@ -113,10 +113,10 @@ def test_completeness_flags_missing_and_dropped_chains_and_few_products():
     now = datetime.now(UTC)
     chains = {c: {"ok": True, "price_rows": 10, "published_at": (now - timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")}
               for c in fr.CHAINS.values()}
-    chains["Victory"] = {"ok": False, "price_rows": 0, "error": "store list: no Stores file published"}
+    chains["Super Yuda"] = {"ok": False, "price_rows": 0, "error": "store list: no Stores file published"}
     chains["Yellow"]["published_at"] = (now - timedelta(hours=50)).strftime("%Y-%m-%dT%H:%M")
     data = fr.assess({"fetched_at": now.isoformat(), "chains": chains, "n_products": 5900}, now).as_dict()
     fired = {f.metric for f in CompletenessRule().check(ctx(*frames(1, 1.0), data=data))}
-    assert fired == {"served_Victory", "served_Yellow", "products"}
+    assert fired == {"served_Super Yuda", "served_Yellow", "products"}
     assert CompletenessRule().check(ctx(*frames(1, 1.0), data={**data, "sample": True})) == []
     assert CompletenessRule().check(ctx(*frames(1, 1.0))) == []

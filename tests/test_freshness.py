@@ -27,12 +27,12 @@ def test_a_fresh_complete_snapshot_is_full():
 
 
 def test_statuses_by_age():
-    r = f.assess(meta({"Shufersal": 10, "Yellow": 30, "Victory": 46, "Hazi Hinam": None}), NOW)
+    r = f.assess(meta({"Shufersal": 10, "Yellow": 30, "Super Yuda": 46, "King Store": None}), NOW)
     status = {c: s.status for c, s in r.chains.items()}
     assert status["Shufersal"] == "fresh" and status["Yellow"] == "aging"
-    assert status["Victory"] == "expired" and status["Hazi Hinam"] == "missing"
-    assert r.expired == ["Victory"] and "Yellow" in r.served and "Victory" not in r.served
-    assert not r.full and any("Hazi Hinam: missing" in p for p in r.problems)
+    assert status["Super Yuda"] == "expired" and status["King Store"] == "missing"
+    assert r.expired == ["Super Yuda"] and "Yellow" in r.served and "Super Yuda" not in r.served
+    assert not r.full and any("King Store: missing" in p for p in r.problems)
 
 
 def test_too_few_products_is_not_full():
@@ -54,18 +54,18 @@ def test_needs_ingest():
     assert f.needs_ingest(meta({}, fetched_hours_ago=13), NOW)[0]  # refetch at least twice a day
     assert f.needs_ingest(meta({"Yellow": 21}, fetched_hours_ago=4), NOW)[0]  # a chain is aging
     assert not f.needs_ingest(meta({"Yellow": 21}, fetched_hours_ago=1), NOW)[0]  # but not more than every 3h
-    assert f.needs_ingest(meta({"Victory": None}, fetched_hours_ago=3.5), NOW)[0]
+    assert f.needs_ingest(meta({"Super Yuda": None}, fetched_hours_ago=3.5), NOW)[0]
 
 
 def test_publish_only_when_at_least_as_good():
-    good, worse = meta({}), meta({"Victory": None})
+    good, worse = meta({}), meta({"Super Yuda": None})
     assert f.should_publish(good, None, NOW)[0]
     assert f.should_publish(good, worse, NOW)[0]
     assert f.should_publish(good, good, NOW)[0]  # same quality, newer
     assert not f.should_publish(worse, good, NOW)[0]
     assert not f.should_publish(meta({}, products=4000), good, NOW)[0]
     # the current one has a chain past 45h: it no longer counts, so an otherwise equal snapshot wins
-    assert f.should_publish(worse, meta({"Victory": 50}), NOW)[0]
+    assert f.should_publish(worse, meta({"Super Yuda": 50}), NOW)[0]
 
 
 def test_cli_check_writes_the_github_output(tmp_path, monkeypatch, capsys):

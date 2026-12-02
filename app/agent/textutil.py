@@ -12,6 +12,7 @@ LATIN = re.compile(r"[A-Za-z]")
 CHAIN_HE = {
     "Shufersal": "שופרסל", "Rami Levy": "רמי לוי", "Victory": "ויקטורי", "Yohananof": "יוחננוף",
     "Osher Ad": "אושר עד", "Tiv Taam": "טיב טעם", "Yellow": "יילו", "Hazi Hinam": "חצי חינם",
+    "Super Yuda": "סופר יודה", "King Store": "קינג סטור",
 }
 # English display name -> everyday Hebrew name ("תל אביב - יפו" -> "תל אביב")
 _HE_SHORT = {"1200": "מודיעין"}

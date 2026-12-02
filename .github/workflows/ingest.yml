@@ -13,7 +13,7 @@ on:
         default: ingest
       probe:
         description: "probe: scraper names, space separated"
-        default: "VICTORY_NEW_SOURCE HAZI_HINAM KING_STORE SUPER_YUDA MAHSANI_ASHUK_NEW_SOURCE BAREKET"
+        default: "SUPER_YUDA KING_STORE BAREKET VICTORY_NEW_SOURCE HAZI_HINAM"
 
 permissions:
   contents: write

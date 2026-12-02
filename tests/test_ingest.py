@@ -129,3 +129,13 @@ def test_a_chain_past_45h_is_dropped_not_carried(previous, tmp_path, monkeypatch
 def test_newest_picks_by_the_time_in_the_file_name():
     files = [Path("Stores7290058140886-000-202612020300.xml"), Path("Stores7290058140886-000-202612011200.xml")]
     assert ingest.newest(files).name.endswith("202612020300.xml")
+
+
+def test_store_files_are_limited_to_the_last_week():
+    import re
+
+    rx = re.compile(ingest.recent_store_files(datetime(2026, 12, 2, 23, 30, tzinfo=UTC)))  # 01:30 on Dec 3 in Israel
+    assert rx.match("Stores7290058108879-000-20261203-051222.xml")
+    assert rx.match("Stores7290058108879-000-20261126-040542.xml")  # 7 days back
+    assert not rx.match("Stores7290058108879-000-20261125-040542.xml")
+    assert not rx.match("PriceFull7290058108879-000-340-20261202-051222.xml")

@@ -23,7 +23,8 @@ FILE = Path(__file__).parent / "golden_analysis.jsonl"
 CITIES = ["Tel Aviv", "Haifa", "Jerusalem"]
 CITY_HE = {"Tel Aviv": "תל אביב", "Haifa": "חיפה", "Jerusalem": "ירושלים"}
 CHAIN_HE = {"Shufersal": "שופרסל", "Rami Levy": "רמי לוי", "Victory": "ויקטורי", "Yohananof": "יוחננוף",
-            "Osher Ad": "אושר עד", "Tiv Taam": "טיב טעם", "Yellow": "יילו", "Hazi Hinam": "חצי חינם"}
+            "Osher Ad": "אושר עד", "Tiv Taam": "טיב טעם", "Yellow": "יילו", "Hazi Hinam": "חצי חינם",
+            "Super Yuda": "סופר יודה", "King Store": "קינג סטור"}
 CAT_HE = {"dairy & eggs": "מוצרי חלב וביצים", "beverages": "משקאות", "snacks & sweets": "חטיפים וממתקים",
           "pantry & dry goods": "מוצרי מזווה", "cleaning & household": "מוצרי ניקיון"}
 # well-known products with natural Hebrew names (barcode -> Hebrew name used in questions)
