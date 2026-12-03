@@ -178,6 +178,9 @@ class GoldenItem(Base):
     source_trace_id: Mapped[str | None] = mapped_column(String(36))
     notes: Mapped[str | None] = mapped_column(Text)
     reviewed_by: Mapped[str | None] = mapped_column(String(16))
+    # evidence: the live judge may get its reference | holdout: never, so Judge Validation can test the judge on it.
+    # Assigned once (app/evals/split.py) and never changed.
+    split: Mapped[str | None] = mapped_column(String(8))
 
 
 class JudgeCanaryResult(Base):
@@ -262,6 +265,28 @@ def init_db() -> None:
 
         Path(engine.url.database).parent.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+    from app.evals.split import backfill
+
+    with SessionLocal() as s:
+        backfill(s)
+
+
+# Columns added to existing tables after they were first created. create_all only creates missing tables, so these
+# are added here (nullable, so no default is needed). Works on SQLite and Postgres.
+ADDED_COLUMNS = {"golden_items": {"split": "VARCHAR(8)"}}
+
+
+def _add_missing_columns() -> None:
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in ADDED_COLUMNS.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, sqltype in cols.items():
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sqltype}"))
 
 
 def current_version(session=None) -> str:

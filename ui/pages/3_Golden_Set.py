@@ -22,7 +22,7 @@ from render import render_chart, render_queries
 setup("Golden set", "🏅")
 st.markdown("## 🏅 Golden set")
 st.caption("Review and add items to the golden set. Read the question and answer → read the trace behind it "
-           "→ judge it → approve it into the golden set.")
+           "→ judge it → save. As owner, every verdict is linked to a golden question.")
 owner_unlock()
 me = role()
 if toast := st.session_state.pop("review_toast", None):
@@ -112,7 +112,13 @@ with SessionLocal() as s:
     gid, matched = golden_for_trace(tid, session=s)
     gitem = s.get(GoldenItem, gid) if gid else None
     gold = golden.as_dict(gitem) if gitem else None
-    in_golden = s.execute(select(GoldenItem.id).where(GoldenItem.source_trace_id == tid)).scalar()
+    linked = s.execute(select(GoldenItem).where(GoldenItem.source_trace_id == tid)).scalars().first()
+    in_golden = linked.id if linked else None
+    linked = golden.as_dict(linked) if linked else None
+agent_sql = next((q["sql"] for q in (tr["tool_calls"] or []) if q.get("sql") and not q.get("error")), None)
+
+SPLIT_NOTE = {"evidence": "evidence split: the judge may get its reference",
+              "holdout": "holdout split: kept from the judge, used to test it", None: "no split yet"}
 
 st.divider()
 
@@ -142,8 +148,8 @@ with v_col:
         st.caption(f"Judge ({judge['details'].get('judge_model')}): {judge['details']['reasoning']}")
 if gold:
     with st.container(border=True):
-        st.markdown(f"**🏅 Golden question {gold['id']}** · status **{gold['status']}** · {gold['qtype']} · "
-                    f"answer type {gold['answer_type']} · scorer: "
+        st.markdown(f"**🏅 Golden question {gold['id']}** · status **{gold['status']}** · "
+                    f"{SPLIT_NOTE[gold.get('split')]} · {gold['qtype']} · answer type {gold['answer_type']} · scorer: "
                     + ("✓ matches the reference" if matched else "✗ doesn't match the reference"))
         if gold.get("notes"):
             st.caption(gold["notes"])
@@ -198,25 +204,35 @@ def save_judgment() -> int | None:
         return j.id
 
 
-# ---- ④ approve and add to the golden set ---------------------------------------------------------
-st.markdown("### ④ Approve and add to the golden set")
+# ---- ④ save -------------------------------------------------------------------------------------
+st.markdown("### ④ Save")
 if me == "owner":
+    agent_ref = False
     if gold:
-        st.caption("This answer comes from a golden-set test. Approving saves your judgment and curates the question: "
-                   "agreeing with the scorer approves it, correct SQL replaces its reference.")
+        st.caption("This answer comes from a golden-set test. Saving records your verdict on this question's item and "
+                   "curates it: agreeing with the scorer approves it, correct SQL replaces its reference.")
         bad_question = st.checkbox("This golden question is bad: reject it", key=f"bad_{tid}")
     else:
-        st.caption(("Already in the golden set as **" + in_golden + "**. " if in_golden else "")
-                   + "Approving saves your judgment and puts this question in the golden set, approved when the "
-                   "reference can be trusted: you gave correct SQL, judged the answer correct, or it's about declining "
-                   "or stating an assumption. Otherwise it's added as a draft until you add the SQL.")
         bad_question = False
-    approve, only = st.columns(2)
-    if approve.button("✅ Approve and add to the golden set", type="primary", use_container_width=True,
-                      key=f"approve_{tid}"):
+        if linked:
+            st.caption(f"Already in the golden set as **{linked['id']}** · status {linked['status']} · "
+                       f"{SPLIT_NOTE[linked.get('split')]}.")
+        st.caption("Saving records your verdict and links it to this question's golden item (added as a draft if it "
+                   "isn't there). The item is approved only when its reference can be trusted: you gave correct SQL, "
+                   "you confirm the agent's SQL below, or the question is about declining or stating an assumption. "
+                   "A wrong answer never lends its SQL to the reference. 'Unsure' adds nothing.")
+        if correct == "yes" and not (sql or "").strip() and agent_sql:
+            agent_ref = st.checkbox("This SQL is a correct reference", key=f"agentref_{tid}",
+                                    help="The agent's first working query below becomes the golden reference. Leave "
+                                         "unticked if the answer is right but the query isn't one to grade others by.")
+            st.code(agent_sql, language="sql")
+    if st.button("✅ Save", type="primary", use_container_width=True, key=f"save_{tid}"):
         jid = save_judgment()
         if jid:
-            msg = curate_golden(tid, correct, sql, bad_question) if gold else approve_into_golden(jid)
+            if gold:
+                msg = curate_golden(tid, correct, sql, bad_question, judgment_id=jid)
+            else:
+                msg = approve_into_golden(jid, agent_sql_is_reference=agent_ref)
             st.session_state.review_toast = f"Judgment saved. {msg}."
             st.rerun()
 else:
@@ -230,7 +246,7 @@ else:
                                    + (f" A good answer: {good.strip()}" if good.strip() else ""))
             st.session_state.review_toast = f"Judgment saved, and {new} suggested for the golden set. Thanks!"
             st.rerun()
-if only.button("Save judgment only", use_container_width=True, key=f"save_{tid}"):
-    if save_judgment():
-        st.session_state.review_toast = "Judgment saved. Thanks!"
-        st.rerun()
+    if only.button("Save judgment only", use_container_width=True, key=f"save_{tid}"):
+        if save_judgment():
+            st.session_state.review_toast = "Judgment saved. Thanks!"
+            st.rerun()

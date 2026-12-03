@@ -51,6 +51,12 @@ def gold():
     evidence._cache.update(at=0.0, items=None)
 
 
+def latest_rows(run_id):
+    latest = judge_validation.latest_ablation()
+    assert latest["id"] == run_id
+    return latest["rows"]
+
+
 def test_ablation_with_stub_judge(gold, monkeypatch):
     wrong_tid, _ = gold
     real = judge_validation.gold_set
@@ -68,7 +74,11 @@ def test_ablation_with_stub_judge(gold, monkeypatch):
     w, wo = res["summary"]["with"], res["summary"]["without"]
     assert res["n"] == 2 and wo["recall"] == 0.0 and w["recall"] == 1.0 and w["fp"] == 0
     assert len(calls) == 4 and abs(res["cost_usd"] - 0.04) < 1e-9  # both answers get canonical evidence
-    assert res["summary"]["evidence_only"]["with"]["n"] == 2  # both had evidence
+    assert res["summary"]["modes"] == ["without", "with", "with_evidence_pool"]  # live pool "all": three columns
+    # canonical evidence is the same in both pools, so no extra judge call was paid for it
+    assert all(r["with_evidence_pool"] == r["with"] for r in latest_rows(res["id"]))
+    views = res["summary"]["views"]
+    assert views["honest"]["with"]["n"] == 2 and views["answer_key"]["with"]["n"] == 0  # computed evidence only
     latest = judge_validation.latest_ablation()
     assert latest["id"] == res["id"] and any(r["trace_id"] == wrong_tid and r["with"] for r in latest["rows"])
 

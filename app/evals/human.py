@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from app.agent.textutil import detect_language
 from app.db import EvalResult, GoldenItem, HumanJudgment, JudgeFeedback, SessionLocal, Trace, utcnow
+from app.evals.split import assign as assign_split
 
 FAILURE_TAGS = ["wrong number", "ungrounded number", "bad method", "ignored ambiguity", "should have declined",
                 "declined wrongly", "misleading chart", "wrong language", "other"]
@@ -157,10 +158,11 @@ def _guess_shape(trace: Trace, tags=(), corrected_sql: str | None = None) -> tup
 
 
 def draft_from_trace(trace_id: str, source: str, notes: str, tags=(), corrected_sql: str | None = None,
-                     session=None) -> str:
+                     session=None, copy_agent_sql: bool = True) -> str:
     """Add a trace's question to the golden set as a draft (source: promoted | trace | feedback). The reference SQL
-    is the correction if given, else the agent's own first working query, so the owner should check it. One item
-    per trace: returns the existing item's id if the trace is already in the set."""
+    is the correction if given, else (with `copy_agent_sql`) the agent's own first working query, so the owner should
+    check it; without it the draft has no reference until correct SQL is added. One item per trace: returns the
+    existing item's id if the trace is already in the set. A new item gets its evidence / holdout pool here."""
     own = session is None
     s = session or SessionLocal()
     try:
@@ -171,16 +173,18 @@ def draft_from_trace(trace_id: str, source: str, notes: str, tags=(), corrected_
         if t is None:
             raise ValueError(f"no trace {trace_id}")
         qtype, answer_type, key = _guess_shape(t, tags or (), corrected_sql)
-        sql = None if answer_type in ("decline", "assumption") else (
-            corrected_sql or next((q["sql"] for q in (t.tool_calls or []) if not q.get("error")), None))
+        agent_sql = next((q["sql"] for q in (t.tool_calls or []) if not q.get("error")), None) if copy_agent_sql else None
+        sql = None if answer_type in ("decline", "assumption") else (corrected_sql or agent_sql)
         n = s.execute(select(func.count(GoldenItem.id))).scalar_one()
         gid = f"g{n + 1:03d}"
         while s.get(GoldenItem, gid):
             n += 1
             gid = f"g{n + 1:03d}"
-        s.add(GoldenItem(id=gid, question=t.question, language=detect_language(t.question), qtype=qtype,
-                         difficulty="medium", answer_type=answer_type, reference_sql=sql, answer_key=key,
-                         status="draft", source=source, source_trace_id=t.id, notes=notes))
+        g = GoldenItem(id=gid, question=t.question, language=detect_language(t.question), qtype=qtype,
+                       difficulty="medium", answer_type=answer_type, reference_sql=sql, answer_key=key,
+                       status="draft", source=source, source_trace_id=t.id, notes=notes)
+        s.add(g)
+        assign_split(g, s)
         s.commit()
         return gid
     finally:
@@ -218,17 +222,23 @@ def golden_for_trace(trace_id: str, session=None) -> tuple[str | None, bool | No
             s.close()
 
 
-def curate_golden(trace_id: str, correct: str, corrected_sql: str | None = None, bad_question: bool = False) -> str:
+def curate_golden(trace_id: str, correct: str, corrected_sql: str | None = None, bad_question: bool = False,
+                  judgment_id: int | None = None) -> str:
     """Apply an owner's judgment of a golden-set test answer to its golden item; returns what happened.
 
     The scorer already compared the answer with the reference, so the owner's verdict tells us about the reference:
     agreeing with the scorer confirms it (approve), disagreeing means the reference is suspect (draft, unless the
-    owner supplies corrected SQL, which becomes the new reference). A bad question is rejected."""
+    owner supplies corrected SQL, which becomes the new reference). A bad question is rejected. With `judgment_id`,
+    the judgment is linked to the item (promoted_to), whatever happens to the item."""
     with SessionLocal() as s:
         gid, matched = golden_for_trace(trace_id, session=s)
         g = s.get(GoldenItem, gid) if gid else None
         if g is None:
             return "not a golden-set answer"
+        j = s.get(HumanJudgment, judgment_id) if judgment_id else None
+        if j is not None:
+            j.promoted_to = gid
+            s.commit()
         sql = (corrected_sql or "").strip()
         if bad_question:
             g.status, msg = "rejected", f"{gid} rejected"
@@ -250,26 +260,34 @@ def curate_golden(trace_id: str, correct: str, corrected_sql: str | None = None,
         return msg
 
 
-def approve_into_golden(judgment_id: int) -> str:
-    """Owner's 'approve and add to the golden set' from the Golden set page: put the judged trace's question in the golden
-    set (or reuse its item) and approve it when the reference can be trusted: the owner gave correct SQL, judged the
-    agent's answer correct, or the question is about declining / stating an assumption. Otherwise it stays a draft
-    until correct SQL is added. Returns what happened."""
+def approve_into_golden(judgment_id: int, agent_sql_is_reference: bool = False) -> str:
+    """The owner's Save on the Golden set page, for an answer that isn't a golden-set test: link the verdict to the
+    trace's golden item (created as a draft if needed) and approve the item only when its reference can be trusted:
+      - the owner gave correct SQL (it becomes the reference);
+      - the owner judged the answer correct *and* confirmed the agent's SQL is a correct reference;
+      - the question is about declining / stating an assumption (no reference query).
+    An answer judged wrong without correct SQL gives a draft with no reference, never the agent's wrong query. An
+    'unsure' verdict creates nothing. Returns what happened."""
     with SessionLocal() as s:
         j = s.get(HumanJudgment, judgment_id)
         if j is None or j.role != "owner":
             raise ValueError("only owner judgments can approve golden questions")
+        if j.correct not in ("yes", "no"):
+            return "verdict saved; not sure, so no golden question was added"
+        sql = (j.corrected_sql or "").strip()
         notes = "Approved on the Golden set page." + (f" A good answer: {j.corrected_answer}" if j.corrected_answer else "")
         gid = draft_from_trace(j.trace_id, "promoted", notes, tags=j.tags or (), corrected_sql=j.corrected_sql,
-                               session=s)
+                               session=s, copy_agent_sql=j.correct == "yes")
         g = s.get(GoldenItem, gid)
-        sql = (j.corrected_sql or "").strip()
         if sql:
             g.reference_sql = sql
         j.promoted_to = gid
-        if sql or j.correct == "yes" or g.answer_type in ("decline", "assumption"):
+        trusted = sql or (j.correct == "yes" and agent_sql_is_reference) or g.answer_type in ("decline", "assumption")
+        if trusted:
             g.status, g.reviewed_by = "approved", "owner"
             msg = f"{gid} approved and in the golden set"
+        elif j.correct == "yes":
+            msg = f"{gid} kept as a draft: confirm the agent's SQL is a correct reference, or add correct SQL"
         else:
             msg = f"{gid} added as a draft: the answer was judged wrong, so add the correct SQL to approve it"
         g.updated_at = utcnow()

@@ -124,7 +124,7 @@ digraph Judge {
     label="Inputs"; @INPUTS
     trace  [label="Agent trace"];
     rubric [label="System prompt (Rubric)"];
-    ev     [label="Golden Set"];
+    ev     [label="Golden Set\\n(evidence split)"];
   }
 
   l1 [label="Rule checks"];
@@ -191,7 +191,7 @@ digraph Check {
 
   resp -> owner;
   owner -> jv [label="owner labels"];
-  owner -> abl [label="owner labels +\\napproved golden\\nquestions (evidence)"];
+  owner -> abl;
   owner -> evals [label="approved"];
 
   subgraph cluster_mon {
@@ -217,13 +217,21 @@ st.markdown(
 **Give the judge ground truth.** A judge that only sees the agent's own queries can check consistency, not
 correctness. So it also gets records retrieved independently of the agent: the reviewed reference query of a matching
 golden question, or the canonical chain price index for chain comparisons. When nothing reliable exists, it gets
-nothing rather than a guess. The judge reads the approved golden questions directly, so approving or editing one changes
-its evidence right away. The owner's **evidence ablation** re-judges the gold set with and without evidence to measure
-whether it helps; it changes nothing the judge uses.
+nothing rather than a guess. A golden match needs a near-identical question naming the same cities, chains and numbers,
+so a Haifa question never gets the Tel Aviv reference. The judge reads the approved golden questions directly, so
+approving or editing one changes its evidence right away.
+
+**Don't grade the judge with its own answer key.** Every owner verdict on the Golden set page is linked to a golden
+question, and each question is split once into an **evidence** pool (the judge may get its reference) and a
+**holdout** (~30%, never given to the judge), balanced by question type and never reassigned. Judge Validation's
+headline is recall on answers the judge had no answer key for, on real traffic; answers where it had one are a sanity
+check. The owner's **evidence ablation** re-judges the gold set without evidence, with the live pool, and with the
+evidence split only, so the cost of keeping the holdout from the live judge is measured before switching it over.
+A wrong answer never lends its SQL to a reference, and the agent's SQL becomes one only when the owner confirms it.
 
 **Evaluate the evaluator.** A judge that silently goes lenient makes the agent look *better*. Judge Validation compares
 the judge with the owner's own verdicts on the gold set (recall first, since missing a wrong answer is the costly
-error). In the background, the rule checks act as free truth labels, 16 canaries with known verdicts are re-judged
+error, with 95% intervals because the gold set is small). In the background, the rule checks act as free truth labels, 16 canaries with known verdicts are re-judged
 daily, and flip rate and bias (answer length, Hebrew vs English) are tracked.
 
 **Humans close the loop.** Chat visitors can agree or disagree with the verdicts; a disagreement becomes a draft

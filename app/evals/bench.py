@@ -104,7 +104,9 @@ def run_bench(items: list[dict], version: str, live: bool, model: str | None = N
               trigger: str = "cli", user_key: str | None = None, save_traces: bool = False) -> dict:
     """Run golden items through the analyst and score them. `on_progress(row)` fires per question; the run stops
     once spend passes `max_cost`. With `save_traces`, every answer is stored as a reviewable 'golden' trace.
-    Appends the run to RUNS when `record` and returns it."""
+    Appends the run to RUNS when `record` and returns it. Items that can't be scored (no reference, see
+    golden.scorable) are skipped."""
+    items = [it for it in items if golden.scorable(it)]
     rows, spent = [], 0.0
     at = datetime.now(UTC).isoformat(timespec="seconds")
     run_id = at if save_traces else None

@@ -4,6 +4,7 @@
     python -m app.evals.golden export     # write approved (or --all) items to golden_analysis.jsonl (CI reads it)
     python -m app.evals.golden import     # load golden_analysis.jsonl into the DB
     python -m app.evals.golden selftest   # every reference runs, and scorers pass a perfect answer / fail a wrong one
+    python -m app.evals.golden splits     # how the evidence and holdout pools compare (app/evals/split.py)
 
 Drafts are built only from the committed sample's cities (Tel Aviv, Haifa, Jerusalem), so CI can
 compute every reference.
@@ -18,6 +19,7 @@ from pathlib import Path
 from app.analyst.semantic import get_semantic
 from app.db import GoldenItem, SessionLocal, init_db, utcnow
 from app.evals import scoring
+from app.evals.split import assign as assign_split
 
 FILE = Path(__file__).parent / "golden_analysis.jsonl"
 CITIES = ["Tel Aviv", "Haifa", "Jerusalem"]
@@ -37,7 +39,7 @@ PRODUCTS = {
 }
 
 FIELDS = ["id", "question", "language", "qtype", "difficulty", "answer_type", "reference_sql", "answer_key",
-          "status", "source", "source_trace_id", "notes", "reviewed_by"]
+          "status", "source", "source_trace_id", "notes", "reviewed_by", "split"]
 
 
 def as_dict(g: GoldenItem) -> dict:
@@ -200,10 +202,19 @@ def save_drafts(items: list[dict]) -> int:
         for it in items:
             if it["id"] in existing:
                 continue
-            s.add(GoldenItem(**{k: v for k, v in it.items() if k in FIELDS}, status="draft", source="drafted"))
+            g = GoldenItem(**{k: v for k, v in it.items() if k in FIELDS and k != "split"}, status="draft",
+                           source="drafted")
+            s.add(g)
+            assign_split(g, s)
             n += 1
         s.commit()
     return n
+
+
+def scorable(item: dict) -> bool:
+    """Whether the benchmark can score an item: decline / assumption questions need no reference, the rest do. A
+    draft from an answer the owner judged wrong has no reference until correct SQL is added."""
+    return item.get("answer_type") in ("decline", "assumption") or bool(item.get("reference_sql"))
 
 
 def load(statuses: tuple[str, ...] = ("approved",)) -> list[dict]:
@@ -236,11 +247,16 @@ def import_file() -> int:
     init_db()
     with SessionLocal() as s:
         for it in items:
-            g = s.get(GoldenItem, it["id"]) or GoldenItem(id=it["id"])
+            g = s.get(GoldenItem, it["id"])
+            if g is None:
+                g = GoldenItem(id=it["id"])
+                s.add(g)
             for k in FIELDS:
+                if k == "split" and g.split:  # a pool, once assigned, never changes
+                    continue
                 setattr(g, k, it.get(k))
             g.updated_at = utcnow()
-            s.merge(g)
+            assign_split(g, s)
         s.commit()
     return len(items)
 
@@ -286,7 +302,7 @@ def wrong_answer(item: dict, sem) -> dict:
 def selftest(items: list[dict]) -> dict:
     sem = get_semantic()
     problems = []
-    for it in items:
+    for it in [i for i in items if scorable(i)]:
         if it["reference_sql"] and scoring.reference(it, sem) is None:
             problems.append(f"{it['id']}: reference returns nothing")
             continue
@@ -301,7 +317,7 @@ def selftest(items: list[dict]) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "export", "import", "selftest", "stats"])
+    ap.add_argument("cmd", choices=["build", "export", "import", "selftest", "stats", "splits"])
     ap.add_argument("--all", action="store_true", help="export: include drafts/rejected; selftest: all statuses")
     args = ap.parse_args()
     if args.cmd == "build":
@@ -315,6 +331,11 @@ def main() -> None:
         res = selftest(load(("approved", "draft") if args.all else ("approved",)))
         print(json.dumps(res, ensure_ascii=False, indent=2))
         raise SystemExit(1 if res["problems"] else 0)
+    elif args.cmd == "splits":
+        from app.evals.judge_validation import gold_set
+        from app.evals.split import balance
+
+        print(json.dumps(balance(load(("approved", "draft", "rejected")), gold_set()), ensure_ascii=False, indent=2))
     else:
         from collections import Counter
 

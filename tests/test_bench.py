@@ -52,6 +52,18 @@ def test_golden_traces_are_saved_reviewable_and_curated():
         assert gid in saved and matched is not None
         verdict = "yes" if matched else "no"  # agree with the scorer -> approved
         assert "approved" in curate_golden(tids[0], verdict)
+        from app.db import HumanJudgment
+
+        with SessionLocal() as s:  # the owner's verdict on a golden test answer is linked to its item
+            j = HumanJudgment(trace_id=tids[0], role="owner", correct=verdict, tags=[])
+            s.add(j)
+            s.commit()
+            jid = j.id
+        curate_golden(tids[0], verdict, judgment_id=jid)
+        with SessionLocal() as s:
+            assert s.get(HumanJudgment, jid).promoted_to == gid
+            s.query(HumanJudgment).filter(HumanJudgment.id == jid).delete()
+            s.commit()
         assert "draft" in curate_golden(tids[0], "no" if matched else "yes")  # disagree, no SQL -> stays draft
         assert "your SQL" in curate_golden(tids[0], "no", corrected_sql="SELECT 1 AS v")
         assert "rejected" in curate_golden(tids[0], "yes", bad_question=True)
@@ -65,3 +77,11 @@ def test_golden_traces_are_saved_reviewable_and_curated():
             s.query(EvalResult).filter(EvalResult.trace_id.in_(tids)).delete(synchronize_session=False)
             s.query(Trace).filter(Trace.id.in_(tids)).delete(synchronize_session=False)
             s.commit()
+
+
+def test_bench_skips_items_it_cannot_score():
+    decline = next(i for i in golden.load(("approved", "draft")) if i["answer_type"] == "decline")
+    no_ref = {**decline, "id": "gNOREF", "answer_type": "scalar", "reference_sql": None, "answer_key": {"column": "v"}}
+    assert not golden.scorable(no_ref) and golden.scorable(decline)
+    rec = bench.run_bench([no_ref, decline], "a2", live=False, record=False)
+    assert [r["id"] for r in rec["rows"]] == [decline["id"]]

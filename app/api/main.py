@@ -264,7 +264,10 @@ def judge_ablation(body: BenchIn, x_admin_key: str | None = Header(default=None)
         raise HTTPException(400, "No owner-annotated answers yet: judge some on the Golden set page first.")
     if not _abl_lock.acquire(blocking=False):
         raise HTTPException(409, "An evidence ablation is already running.")
-    _abl.update(running=True, done=0, total=2 * n, started_at=time.time(), last_error=None)
+    from app.evals.evidence import current_pool
+
+    columns = 2 if current_pool() == "evidence" else 3  # without, with (live pool), with (evidence pool)
+    _abl.update(running=True, done=0, total=columns * n, started_at=time.time(), last_error=None)
 
     def progress(cost: float) -> None:
         guard.charge(body.user_key, cost)

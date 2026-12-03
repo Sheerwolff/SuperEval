@@ -66,8 +66,11 @@ Secondary metrics are sliced by question type and language:
    lint flagged it.
 4. **Who watches the judge?** *Judge validation* compares the judge with the owner-annotated gold set (confusion
    matrix, recall first), shows how ground-truth evidence changes its verdicts, and lists the failures humans caught
-   that the suite missed. The judge reads the approved golden questions as evidence directly; the
-   owner's **evidence ablation** re-judges the gold set with and without that evidence to measure whether it helps.
+   that the suite missed. Every owner verdict is linked to a golden question,
+   and each question is split once into an evidence pool (the judge may get its reference) and a ~30% holdout it never
+   gets; the headline is recall where the judge had no answer key. The owner's **evidence ablation** compares the
+   judge without evidence, with the live pool and with the evidence split only (`python -m app.evals.split_impact`
+   shows the traffic coverage a switch would cost; `JUDGE_EVIDENCE_POOL` switches it).
 5. **Golden set.** Anyone can judge a trace on the *Golden set* page. Judgments are stored by role (visitor/owner), and
    owner judgments can add an answer to the golden set. With source *golden*, the owner reviews golden-set test
    answers: agreeing with the scorer approves the question, correct SQL replaces its reference, and "bad question"
