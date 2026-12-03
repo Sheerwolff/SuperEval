@@ -103,8 +103,9 @@ disabled, a timeout and a row cap. Charts are declarative specs rendered by the 
 **Golden questions, not golden answers.** Prices change daily, so the golden set fixes *questions* with *reference
 SQL*, and the expected answer is computed from today's snapshot. It starts from generated questions and grows from
 real traffic: anyone can add an answer from the Golden set page, and every disagreement in Chat becomes a draft. The
-owner approves items by working through a test answer: read the question and answer, read the trace, judge it, approve.
-Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
+owner reviews answers there (question, answer, trace, verdict), and one Save links the verdict to a golden item, which
+is approved only when its reference SQL can be trusted. Agent Evals skips items without a reference instead of failing
+them. Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
 
 **Tested live, reviewed like traffic.** Agent Evals runs the live agent on the golden set in the background. Every
 answer is saved as a *golden* trace, so it can be reviewed on the Golden set page, but it's kept out of the
@@ -124,7 +125,7 @@ digraph Judge {
     label="Inputs"; @INPUTS
     trace  [label="Agent trace"];
     rubric [label="System prompt (Rubric)"];
-    ev     [label="Golden Set\\n(evidence split)"];
+    ev     [label="Golden set"];
   }
 
   l1 [label="Rule checks"];
@@ -181,24 +182,23 @@ digraph Check {
   verdicts [shape=cylinder, label="Judge verdicts\\n(Postgres)"];
 
   subgraph cluster_val {
-    label="On demand · Judge Validation page"; @LOOP
-    jv    [label="Confusion matrix vs gold set\\nrecall first · missed failures"];
-    abl   [label="Evidence ablation (owner)\\nre-judge the gold set\\nwith vs without evidence"];
+    label="Judge Validation page"; @LOOP
+    jv    [label="Confusion matrix vs owner verdicts"];
+    abl   [label="Evidence ablation"];
   }
   resp  [label="Agent responses"];
   owner [label="Golden set page"];
   evals [label="Agent Evals"];
 
   resp -> owner;
-  owner -> jv [label="owner labels"];
-  owner -> abl;
-  owner -> evals [label="approved"];
+  owner -> jv [lhead=cluster_val];
+  owner -> evals;
 
   subgraph cluster_mon {
     label="Background · judge monitor"; @INPUTS
-    truth [label="Rule-check failures\\n(free truth labels)"];
-    can   [label="16 canaries\\nknown verdicts,\\nre-judged daily"];
-    mon   [label="recall on known-bad\\ncanary accuracy · flip rate\\nlength & language bias"];
+    truth [label="Rule-check failures"];
+    can   [label="16 canaries\\nknown verdicts"];
+    mon   [label="Judge health checks"];
     truth -> mon; can -> mon;
   }
   alerts [label="Alerts"];
@@ -225,8 +225,9 @@ approving or editing one changes its evidence right away.
 question, and each question is split once into an **evidence** pool (the judge may get its reference) and a
 **holdout** (~30%, never given to the judge), balanced by question type and never reassigned. Judge Validation's
 headline is recall on answers the judge had no answer key for, on real traffic; answers where it had one are a sanity
-check. The owner's **evidence ablation** re-judges the gold set without evidence, with the live pool, and with the
-evidence split only, so the cost of keeping the holdout from the live judge is measured before switching it over.
+check. For now the live judge still draws on every approved question (`JUDGE_EVIDENCE_POOL=all`). The owner's
+**evidence ablation** re-judges the gold set without evidence, with the live pool, and with the evidence split only,
+so the cost of keeping the holdout from the live judge is measured before switching it to `evidence`.
 A wrong answer never lends its SQL to a reference, and the agent's SQL becomes one only when the owner confirms it.
 
 **Evaluate the evaluator.** A judge that silently goes lenient makes the agent look *better*. Judge Validation compares
@@ -269,7 +270,8 @@ A composite would hide trade-offs, like a cheaper model that's less grounded.
 
 ### Operations
 **Statistically honest alerts.** Background monitors track SLOs, anomalies, drift (PSI), canaries, data freshness and
-spend. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
+spend. Freshness is checked only for the chains served today, so a chain dropped from the ingest doesn't stay stale
+forever. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
 *and* a ≥ 50% effect. Alert quality is tested by replaying a seeded month with six incidents under five random seeds.
 
 **A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and the
