@@ -119,8 +119,11 @@ def test_approve_into_golden(traces):
         s.add_all([ok, wrong])
         s.commit()
         ok_id, wrong_id = ok.id, wrong.id
-    assert "approved" in approve_into_golden(ok_id)  # judged correct: the agent's own SQL is a trusted reference
+    assert "draft" in approve_into_golden(ok_id)  # judged correct, but the agent's SQL isn't confirmed as a reference
+    assert "approved" in approve_into_golden(ok_id, agent_sql_is_reference=True)  # now confirmed
     assert "draft" in approve_into_golden(wrong_id)  # judged wrong, no SQL: can't trust the reference yet
+    with SessionLocal() as s:  # ...and the wrong answer's SQL never becomes the reference
+        assert s.query(GoldenItem).filter_by(source_trace_id=bad).one().reference_sql is None
     with SessionLocal() as s:
         fixed = HumanJudgment(trace_id=bad, role="owner", correct="no", method_ok=False, tags=["bad method"],
                               corrected_sql="SELECT * FROM chain_price_index('Haifa', NULL)")
@@ -132,3 +135,18 @@ def test_approve_into_golden(traces):
         items = s.query(GoldenItem).filter(GoldenItem.source_trace_id.in_([bad, good])).all()
         assert len(items) == 2 and all(g.status == "approved" for g in items)
         assert s.get(HumanJudgment, fixed_id).promoted_to == s.query(GoldenItem).filter_by(source_trace_id=bad).one().id
+
+
+def test_unsure_owner_verdict_adds_no_golden_question(traces):
+    from app.evals.human import approve_into_golden
+
+    _, good = traces
+    with SessionLocal() as s:
+        j = HumanJudgment(trace_id=good, role="owner", correct="unsure", tags=[])
+        s.add(j)
+        s.commit()
+        jid = j.id
+    assert "no golden question" in approve_into_golden(jid)
+    with SessionLocal() as s:
+        assert not s.query(GoldenItem).filter_by(source_trace_id=good).count()
+        assert s.get(HumanJudgment, jid).promoted_to is None

@@ -37,6 +37,9 @@ class Settings:
     daily_budget_usd: float = float(os.getenv("DAILY_BUDGET_USD", "2.0"))  # spend alert threshold only
     user_daily_budget_usd: float = float(os.getenv("USER_DAILY_BUDGET_USD", "1.0"))  # the one usage cap
     judge_sample_rate: float = float(os.getenv("JUDGE_SAMPLE_RATE", "0.3"))
+    # which approved golden questions the live judge gets as evidence: all, or only the evidence split (holdout
+    # items kept from the judge; see app/evals/split.py). Switch to "evidence" after checking split_impact.
+    judge_evidence_pool: str = os.getenv("JUDGE_EVIDENCE_POOL", "all")
     alert_webhook_url: str | None = os.getenv("ALERT_WEBHOOK_URL") or None
     api_url: str = os.getenv("API_URL", "http://127.0.0.1:8000")
     freshness_sla_hours: float = float(os.getenv("FRESHNESS_SLA_HOURS", "45"))  # = app.data.freshness.MAX_AGE_HOURS

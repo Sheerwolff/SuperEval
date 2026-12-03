@@ -33,6 +33,16 @@ def freshness_as_of(session, now: datetime) -> dict:
     return out
 
 
+def current_freshness(session, now: datetime) -> dict:
+    """freshness_as_of, limited to the chains served today (app.data.freshness.CHAINS). A chain that was dropped
+    from the list never publishes again, so it would otherwise stay stale forever. The replay in
+    app.traffic.backfill uses freshness_as_of directly, since its seeded month has its own chains."""
+    from app.data.freshness import CHAINS
+
+    current = set(CHAINS.values())
+    return {c: p for c, p in freshness_as_of(session, now).items() if c in current}
+
+
 def spend_since(session, since: datetime, until: datetime | None = None) -> float:
     q = select(func.coalesce(func.sum(Trace.cost_usd), 0.0)).where(Trace.created_at >= since, Trace.model != "sim")
     if until is not None:
@@ -47,7 +57,7 @@ def build_context(session, now: datetime) -> Context:
         now=now,
         traces=load_traces(since, now, session=session),
         evals=load_evals(since, now, session=session),
-        freshness=freshness_as_of(session, now),
+        freshness=current_freshness(session, now),
         spend_today=spend_since(session, day_start, now),
         budget=settings.daily_budget_usd,
         freshness_sla_hours=settings.freshness_sla_hours,

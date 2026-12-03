@@ -239,21 +239,21 @@ def bench_status(user_key: str | None = None):
     return {**_bench, "spent_today": spent, "budget": guard.budget, "live_llm": settings.live_llm}
 
 
-# ---- judge calibration (Judge Validation page, owner only) -----------------------------
-_cal_lock = threading.Lock()
-_cal: dict = {"running": False, "done": 0, "total": 0, "started_at": None, "last_error": None}
+# ---- evidence ablation (Judge Validation page, owner only) ------------------------------
+_abl_lock = threading.Lock()
+_abl: dict = {"running": False, "done": 0, "total": 0, "started_at": None, "last_error": None}
 
 
-@app.post("/judge/calibrate")
-def judge_calibrate(body: BenchIn, x_admin_key: str | None = Header(default=None)):
-    """Save a new evidence set for the live judge and re-judge the gold set without and with it, in the background.
-    Owner only (ADMIN_KEY); each judge call is charged to the owner's daily budget."""
+@app.post("/judge/ablation")
+def judge_ablation(body: BenchIn, x_admin_key: str | None = Header(default=None)):
+    """Re-judge the gold set without and with ground-truth evidence, in the background. A measurement only: it doesn't
+    change what the live judge is fed. Owner only (ADMIN_KEY); each judge call is charged to the owner's daily budget."""
     import hmac
 
     from app.evals import judge_validation
 
     if not settings.admin_key or not hmac.compare_digest(x_admin_key or "", settings.admin_key):
-        raise HTTPException(403, "Only the owner can calibrate the judge.")
+        raise HTTPException(403, "Only the owner can run the evidence ablation.")
     if not settings.live_llm:
         raise HTTPException(400, "No API key configured, so the live judge can't run.")
     remaining = guard.remaining(body.user_key)
@@ -262,30 +262,33 @@ def judge_calibrate(body: BenchIn, x_admin_key: str | None = Header(default=None
     n = len(judge_validation.gold_set())
     if not n:
         raise HTTPException(400, "No owner-annotated answers yet: judge some on the Golden set page first.")
-    if not _cal_lock.acquire(blocking=False):
-        raise HTTPException(409, "A calibration is already running.")
-    _cal.update(running=True, done=0, total=2 * n, started_at=time.time(), last_error=None)
+    if not _abl_lock.acquire(blocking=False):
+        raise HTTPException(409, "An evidence ablation is already running.")
+    from app.evals.evidence import current_pool
+
+    columns = 2 if current_pool() == "evidence" else 3  # without, with (live pool), with (evidence pool)
+    _abl.update(running=True, done=0, total=columns * n, started_at=time.time(), last_error=None)
 
     def progress(cost: float) -> None:
         guard.charge(body.user_key, cost)
-        _cal["done"] += 1
+        _abl["done"] += 1
 
     def work():
         try:
-            judge_validation.calibrate(on_progress=progress, max_cost=remaining)
+            judge_validation.run_ablation(on_progress=progress, max_cost=remaining)
         except Exception as exc:
-            _cal["last_error"] = f"{type(exc).__name__}: {exc}"
+            _abl["last_error"] = f"{type(exc).__name__}: {exc}"
         finally:
-            _cal["running"] = False
-            _cal_lock.release()
+            _abl["running"] = False
+            _abl_lock.release()
 
     threading.Thread(target=work, daemon=True).start()
     return {"started": True, "gold": n}
 
 
-@app.get("/judge/calibrate/status")
-def judge_calibrate_status():
-    return _cal
+@app.get("/judge/ablation/status")
+def judge_ablation_status():
+    return _abl
 
 
 @app.get("/traces")

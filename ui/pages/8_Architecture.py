@@ -48,9 +48,9 @@ digraph Agent {
   @HEAD
   subgraph cluster_in {
     label="Inputs"; @INPUTS
-    q  [label="User question\\n+ last 6 chat turns"];
-    sp [label="System prompt\\n(versioned: a1, a2)"];
-    sc [label="Schema\\ntables · columns · macros"];
+    q  [label="User question"];
+    sp [label="System prompt"];
+    sc [label="Schema"];
   }
 
   subgraph cluster_loop {
@@ -58,13 +58,13 @@ digraph Agent {
     llm [label="LLM (tool call required)\\n\\n1. writes a SQL query\\n2. runs it\\n3. reads the result\\n→ again, or answer"];
   }
 
-  db [shape=cylinder, label="DuckDB\\nsemantic layer, read-only\\n1 SELECT · 200-row cap · timeout"];
+  db [shape=cylinder, label="DuckDB"];
 
   ans [shape=plain, label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="@SURFACE" COLOR="@INK">
       <TR><TD ALIGN="LEFT"><B>Answer object</B></TD></TR>
       <TR><TD ALIGN="LEFT">headline</TD></TR>
-      <TR><TD ALIGN="LEFT">claims: text · value · unit · query_id</TD></TR>
+      <TR><TD ALIGN="LEFT">claims</TD></TR>
       <TR><TD ALIGN="LEFT">method</TD></TR>
       <TR><TD ALIGN="LEFT">assumptions · caveats</TD></TR>
       <TR><TD ALIGN="LEFT">chart spec (optional)</TD></TR>
@@ -103,8 +103,9 @@ disabled, a timeout and a row cap. Charts are declarative specs rendered by the 
 **Golden questions, not golden answers.** Prices change daily, so the golden set fixes *questions* with *reference
 SQL*, and the expected answer is computed from today's snapshot. It starts from generated questions and grows from
 real traffic: anyone can add an answer from the Golden set page, and every disagreement in Chat becomes a draft. The
-owner approves items by working through a test answer: read the question and answer, read the trace, judge it, approve.
-Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
+owner reviews answers there (question, answer, trace, verdict), and one Save links the verdict to a golden item, which
+is approved only when its reference SQL can be trusted. Agent Evals skips items without a reference instead of failing
+them. Only approved items gate CI, and a selftest proves every scorer passes a perfect answer and fails a wrong one.
 
 **Tested live, reviewed like traffic.** Agent Evals runs the live agent on the golden set in the background. Every
 answer is saved as a *golden* trace, so it can be reviewed on the Golden set page, but it's kept out of the
@@ -124,10 +125,10 @@ digraph Judge {
     label="Inputs"; @INPUTS
     trace  [label="Agent trace"];
     rubric [label="System prompt (Rubric)"];
-    ev     [label="Golden Set"];
+    ev     [label="Golden set"];
   }
 
-  l1 [label="Rule checks · every answer\\ngrounding · SQL health · method lint\\ncanonical check · chart lint\\ndeclines · assumptions\\nlanguage · latency"];
+  l1 [label="Rule checks"];
 
   subgraph cluster_judge {
     label="LLM judge · gpt-5 · structured output"; @LOOP
@@ -181,27 +182,29 @@ digraph Check {
   verdicts [shape=cylinder, label="Judge verdicts\\n(Postgres)"];
 
   subgraph cluster_val {
-    label="On demand · Judge Validation page"; @LOOP
-    owner [label="Owner verdicts\\ncorrect / wrong\\n(Golden set page)"];
-    chat  [label="Chat feedback\\nagree / disagree"];
-    jv    [label="Confusion matrix vs gold set\\nrecall first · missed failures"];
-    cal   [label="Calibrate (owner)\\nre-judge the gold set\\nwith vs without evidence"];
-    owner -> jv; chat -> jv [label="disagreements"]; jv -> cal;
+    label="Judge Validation page"; @LOOP
+    jv    [label="Confusion matrix vs owner verdicts"];
+    abl   [label="Evidence ablation"];
   }
-  ev [label="Evidence set\\nfor the live judge"];
+  resp  [label="Agent responses"];
+  owner [label="Golden set page"];
+  evals [label="Agent Evals"];
+
+  resp -> owner;
+  owner -> jv [lhead=cluster_val];
+  owner -> evals;
 
   subgraph cluster_mon {
     label="Background · judge monitor"; @INPUTS
-    truth [label="Rule-check failures\\n(free truth labels)"];
-    can   [label="16 canaries\\nknown verdicts,\\nre-judged daily"];
-    mon   [label="recall on known-bad\\ncanary accuracy · flip rate\\nlength & language bias"];
+    truth [label="Rule-check failures"];
+    can   [label="16 canaries\\nknown verdicts"];
+    mon   [label="Judge health checks"];
     truth -> mon; can -> mon;
   }
   alerts [label="Alerts"];
 
   verdicts -> jv [lhead=cluster_val];
   verdicts -> mon;
-  cal -> ev [label="approved golden\\nquestions", color="@BLUE", fontcolor="@BLUE"];
   mon -> alerts;
 }
 """),
@@ -214,12 +217,22 @@ st.markdown(
 **Give the judge ground truth.** A judge that only sees the agent's own queries can check consistency, not
 correctness. So it also gets records retrieved independently of the agent: the reviewed reference query of a matching
 golden question, or the canonical chain price index for chain comparisons. When nothing reliable exists, it gets
-nothing rather than a guess. **Calibrate** refreshes that evidence set from the approved golden questions and re-judges
-the gold set with and without evidence, so the ablation shows whether it helps.
+nothing rather than a guess. A golden match needs a near-identical question naming the same cities, chains and numbers,
+so a Haifa question never gets the Tel Aviv reference. The judge reads the approved golden questions directly, so
+approving or editing one changes its evidence right away.
+
+**Don't grade the judge with its own answer key.** Every owner verdict on the Golden set page is linked to a golden
+question, and each question is split once into an **evidence** pool (the judge may get its reference) and a
+**holdout** (~30%, never given to the judge), balanced by question type and never reassigned. Judge Validation's
+headline is recall on answers the judge had no answer key for, on real traffic; answers where it had one are a sanity
+check. For now the live judge still draws on every approved question (`JUDGE_EVIDENCE_POOL=all`). The owner's
+**evidence ablation** re-judges the gold set without evidence, with the live pool, and with the evidence split only,
+so the cost of keeping the holdout from the live judge is measured before switching it to `evidence`.
+A wrong answer never lends its SQL to a reference, and the agent's SQL becomes one only when the owner confirms it.
 
 **Evaluate the evaluator.** A judge that silently goes lenient makes the agent look *better*. Judge Validation compares
 the judge with the owner's own verdicts on the gold set (recall first, since missing a wrong answer is the costly
-error). In the background, the rule checks act as free truth labels, 16 canaries with known verdicts are re-judged
+error, with 95% intervals because the gold set is small). In the background, the rule checks act as free truth labels, 16 canaries with known verdicts are re-judged
 daily, and flip rate and bias (answer length, Hebrew vs English) are tracked.
 
 **Humans close the loop.** Chat visitors can agree or disagree with the verdicts; a disagreement becomes a draft
@@ -257,12 +270,13 @@ A composite would hide trade-offs, like a cheaper model that's less grounded.
 
 ### Operations
 **Statistically honest alerts.** Background monitors track SLOs, anomalies, drift (PSI), canaries, data freshness and
-spend. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
+spend. Freshness is checked only for the chains served today, so a chain dropped from the ingest doesn't stay stale
+forever. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
 *and* a ≥ 50% effect. Alert quality is tested by replaying a seeded month with six incidents under five random seeds.
 
-**A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and judge
-calibration. Past it, chat is answered by a simulator that runs real SQL on the real snapshot, labelled as such, and
-paid runs are refused. Calibrating is owner-only.
+**A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and the
+evidence ablation. Past it, chat is answered by a simulator that runs real SQL on the real snapshot, labelled as such,
+and paid runs are refused. The evidence ablation is owner-only.
 
 ### Stack
 Python · FastAPI (SSE, background jobs) · OpenAI SDK (function calling, Structured Outputs) · DuckDB · SQLAlchemy
