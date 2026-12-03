@@ -5,8 +5,9 @@ check an answer against the truth instead of only against the agent's own querie
   canonical   a chain-price comparison: the canonical chain price index for the city (the semantic layer's metric)
   none        nothing reliable to retrieve: the judge uses the plain rubric
 
-The golden part comes from the evidence set saved by the latest calibration on the Judge Validation page
-(app/evals/judge_validation.py), so 'Calibrate' is what updates what the judge is fed.
+The golden part is read straight from the approved golden questions, so approving, editing or rejecting one on the
+Golden set page changes what the judge is fed within a minute (the cache below). The evidence ablation on the Judge
+Validation page (app/evals/judge_validation.py) only measures whether this evidence helps; it changes nothing.
 """
 from __future__ import annotations
 
@@ -26,17 +27,20 @@ def _norm(q: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", q.lower()).split())
 
 
-def evidence_set(max_age: float = 60.0) -> list[dict]:
-    """The approved golden questions saved by the latest calibration (cached briefly for the live judge)."""
-    if _cache["items"] is not None and time.time() - _cache["at"] < max_age:
-        return _cache["items"]
-    from sqlalchemy import select
-
-    from app.db import JudgeCalibration, SessionLocal
+def approved_golden() -> list[dict]:
+    """The approved golden questions, as they are in the database now."""
+    from app.db import GoldenItem, SessionLocal
 
     with SessionLocal() as s:
-        latest = s.execute(select(JudgeCalibration).order_by(JudgeCalibration.created_at.desc())).scalars().first()
-        items = list(latest.evidence) if latest else []
+        return [{"id": g.id, "question": g.question, "reference_sql": g.reference_sql, "answer_type": g.answer_type}
+                for g in s.query(GoldenItem).filter(GoldenItem.status == "approved").order_by(GoldenItem.id)]
+
+
+def evidence_set(max_age: float = 60.0) -> list[dict]:
+    """The approved golden questions, cached briefly for the live judge."""
+    if _cache["items"] is not None and time.time() - _cache["at"] < max_age:
+        return _cache["items"]
+    items = approved_golden()
     _cache.update(at=time.time(), items=items)
     return items
 

@@ -183,16 +183,15 @@ digraph Check {
   subgraph cluster_val {
     label="On demand · Judge Validation page"; @LOOP
     jv    [label="Confusion matrix vs gold set\\nrecall first · missed failures"];
-    cal   [label="Calibrate (owner)\\nre-judge the gold set\\nwith vs without evidence"];
-    jv -> cal;
+    abl   [label="Evidence ablation (owner)\\nre-judge the gold set\\nwith vs without evidence"];
   }
   resp  [label="Agent responses"];
   owner [label="Golden set page"];
   evals [label="Agent Evals"];
-  ev [label="Evidence set\\nfor the live judge"];
 
   resp -> owner;
-  owner -> jv [label="approved"];
+  owner -> jv [label="owner labels"];
+  owner -> abl [label="owner labels +\\napproved golden\\nquestions (evidence)"];
   owner -> evals [label="approved"];
 
   subgraph cluster_mon {
@@ -206,7 +205,6 @@ digraph Check {
 
   verdicts -> jv [lhead=cluster_val];
   verdicts -> mon;
-  cal -> ev [label="approved golden\\nquestions", color="@BLUE", fontcolor="@BLUE"];
   mon -> alerts;
 }
 """),
@@ -219,8 +217,9 @@ st.markdown(
 **Give the judge ground truth.** A judge that only sees the agent's own queries can check consistency, not
 correctness. So it also gets records retrieved independently of the agent: the reviewed reference query of a matching
 golden question, or the canonical chain price index for chain comparisons. When nothing reliable exists, it gets
-nothing rather than a guess. **Calibrate** refreshes that evidence set from the approved golden questions and re-judges
-the gold set with and without evidence, so the ablation shows whether it helps.
+nothing rather than a guess. The judge reads the approved golden questions directly, so approving or editing one changes
+its evidence right away. The owner's **evidence ablation** re-judges the gold set with and without evidence to measure
+whether it helps; it changes nothing the judge uses.
 
 **Evaluate the evaluator.** A judge that silently goes lenient makes the agent look *better*. Judge Validation compares
 the judge with the owner's own verdicts on the gold set (recall first, since missing a wrong answer is the costly
@@ -265,9 +264,9 @@ A composite would hide trade-offs, like a cheaper model that's less grounded.
 spend. Rate SLOs need n ≥ 20 and fire only when the whole 99% Wilson interval is past the SLO. Anomalies need z > 3
 *and* a ≥ 50% effect. Alert quality is tested by replaying a seeded month with six incidents under five random seeds.
 
-**A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and judge
-calibration. Past it, chat is answered by a simulator that runs real SQL on the real snapshot, labelled as such, and
-paid runs are refused. Calibrating is owner-only.
+**A public demo with a budget.** Each visitor gets $1 of live LLM calls a day, across chat, golden-set runs and the
+evidence ablation. Past it, chat is answered by a simulator that runs real SQL on the real snapshot, labelled as such,
+and paid runs are refused. The evidence ablation is owner-only.
 
 ### Stack
 Python · FastAPI (SSE, background jobs) · OpenAI SDK (function calling, Structured Outputs) · DuckDB · SQLAlchemy

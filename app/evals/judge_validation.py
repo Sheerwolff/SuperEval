@@ -4,8 +4,9 @@ Gold set = the owner's latest judgment of each answer on the Golden set page ("i
 The judge 'fails' an answer when any of its dimensions fails (grounded, method, answers the question, caveats).
 Positive class = a wrong answer, so recall is the share of human-flagged wrong answers the judge also failed.
 
-'Calibrate' (owner) saves a new evidence set for the live judge (the approved golden questions, see evidence.py) and
-re-judges the gold set without and with that evidence: the ablation diff on the Judge Validation page.
+The evidence ablation (owner) re-judges the gold set without and with ground-truth evidence (evidence.py) and stores
+both confusion matrices. It is a measurement only: the live judge reads the approved golden questions directly, so
+nothing here changes what the judge is fed.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import pandas as pd
 from sqlalchemy import select
 
 from app.config import settings
-from app.db import EvalResult, GoldenItem, HumanJudgment, JudgeCalibration, SessionLocal, Trace
+from app.db import EvalResult, EvidenceAblation, HumanJudgment, SessionLocal, Trace
 from app.evals.calibration import cohen_kappa
 
 JUDGE_DIMS = ["judge_groundedness", "judge_method", "judge_helpfulness", "judge_caveats"]
@@ -74,21 +75,17 @@ def production_matrix() -> dict:
     return confusion([(gold[t], bool(f)) for t, f in failed.items()])
 
 
-def snapshot_evidence() -> list[dict]:
-    """The evidence set the live judge is fed: approved golden questions."""
-    with SessionLocal() as s:
-        return [{"id": g.id, "question": g.question, "reference_sql": g.reference_sql, "answer_type": g.answer_type}
-                for g in s.query(GoldenItem).filter(GoldenItem.status == "approved").order_by(GoldenItem.id)]
+def run_ablation(judge_fn=None, on_progress=None, max_cost: float | None = None) -> dict:
+    """Re-judge the gold set without and with evidence and store the result. Changes nothing the live judge uses.
+    `judge_fn(question, queries, analysis, evidence)` returns (verdict, meta) and defaults to the live judge.
 
-
-def calibrate(judge_fn=None, on_progress=None, max_cost: float | None = None) -> dict:
-    """Save a new evidence set and re-judge the gold set without and with evidence. `judge_fn(question, queries,
-    analysis, evidence)` returns (verdict, meta) and defaults to the live judge."""
+    Summary: "without" / "with" on the whole gold set, and "evidence_only" ({"without", "with"}) on just the answers
+    that had evidence. Elsewhere the "with" verdict is copied from "without", which dilutes the whole-set difference."""
     from app.evals import evidence as ev
     from app.evals.analyst_judge import judge_live, outcomes
 
     judge_fn = judge_fn or (lambda q, qs, a, e: judge_live(q, qs, a, evidence=e))
-    items = snapshot_evidence()
+    items = ev.approved_golden()  # the same set the live judge reads now
     gold = gold_set()
     rows, spent = [], 0.0
     for g in gold:
@@ -108,21 +105,24 @@ def calibrate(judge_fn=None, on_progress=None, max_cost: float | None = None) ->
         rows.append(out)
         if max_cost is not None and spent > max_cost:
             break
-    summary = {mode: confusion([(r["human_wrong"], bool(r[mode])) for r in rows if r[mode] is not None])
-               for mode in ("without", "with")}
+
+    def matrices(rs):
+        return {mode: confusion([(r["human_wrong"], bool(r[mode])) for r in rs if r[mode] is not None])
+                for mode in ("without", "with")}
+
+    summary = {**matrices(rows), "evidence_only": matrices([r for r in rows if r["evidence"]])}
     with SessionLocal() as s:
-        cal = JudgeCalibration(judge_model=settings.judge_model, evidence=items, summary=summary, rows=rows,
+        run = EvidenceAblation(judge_model=settings.judge_model, evidence=items, summary=summary, rows=rows,
                                cost_usd=round(spent, 4))
-        s.add(cal)
+        s.add(run)
         s.commit()
-        cal_id = cal.id
-    ev._cache.update(at=0.0, items=None)  # the live judge picks up the new evidence set right away
-    return {"id": cal_id, "n": len(rows), "evidence_items": len(items), "summary": summary, "cost_usd": spent}
+        run_id = run.id
+    return {"id": run_id, "n": len(rows), "evidence_items": len(items), "summary": summary, "cost_usd": spent}
 
 
-def latest_calibration() -> dict | None:
+def latest_ablation() -> dict | None:
     with SessionLocal() as s:
-        c = s.execute(select(JudgeCalibration).order_by(JudgeCalibration.created_at.desc())).scalars().first()
+        c = s.execute(select(EvidenceAblation).order_by(EvidenceAblation.created_at.desc())).scalars().first()
         if c is None:
             return None
         return {"id": c.id, "created_at": c.created_at, "judge_model": c.judge_model, "evidence": c.evidence,

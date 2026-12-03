@@ -97,7 +97,7 @@ class Alert(Base):
 
 class HumanJudgment(Base):
     """A person's verdict on a trace (Golden set page). Visitors and the owner are kept apart:
-    owner judgments drive judge calibration and can be promoted into the golden set."""
+    owner judgments are the gold set the judge is validated against and can be promoted into the golden set."""
 
     __tablename__ = "human_judgments"
 
@@ -131,9 +131,10 @@ class JudgeFeedback(Base):
     note: Mapped[str | None] = mapped_column(Text)
 
 
-class JudgeCalibration(Base):
-    """One 'Calibrate' run on the Judge Validation page: the evidence set the live judge is fed from now on (approved
-    golden questions), and the owner-annotated gold set re-judged without and with that evidence."""
+class EvidenceAblation(Base):
+    """One evidence ablation run on the Judge Validation page: the owner-annotated gold set re-judged without and with
+    ground-truth evidence, and the approved golden questions the evidence came from. A measurement only.
+    (The table keeps its old name from when this step was called 'Calibrate'.)"""
 
     __tablename__ = "judge_calibrations"
 
@@ -141,7 +142,7 @@ class JudgeCalibration(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     judge_model: Mapped[str] = mapped_column(String(64))
     evidence: Mapped[list] = mapped_column(JSON, default=list)  # [{id, question, reference_sql, answer_type}]
-    summary: Mapped[dict] = mapped_column(JSON, default=dict)  # {"without": metrics, "with": metrics}
+    summary: Mapped[dict] = mapped_column(JSON, default=dict)  # {"without", "with", "evidence_only": {...}}: metrics
     rows: Mapped[list] = mapped_column(JSON, default=list)  # per gold item: human label + both verdicts
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
 

@@ -12,7 +12,8 @@ from app.db import Event, SessionLocal
 
 log = logging.getLogger(__name__)
 
-EVENTS = ("page_view", "chat_question", "chat_feedback", "bench_run", "calibrate_run")
+# calibrate_run is the old name of ablation_run, kept so past events stay valid
+EVENTS = ("page_view", "chat_question", "chat_feedback", "bench_run", "calibrate_run", "ablation_run")
 
 
 def log_event(event: str, *, user_key: str | None, session_id: str | None, page: str | None = None,

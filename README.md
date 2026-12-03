@@ -66,7 +66,8 @@ Secondary metrics are sliced by question type and language:
    lint flagged it.
 4. **Who watches the judge?** *Judge validation* compares the judge with the owner-annotated gold set (confusion
    matrix, recall first), shows how ground-truth evidence changes its verdicts, and lists the failures humans caught
-   that the suite missed. The owner's **Calibrate** updates the evidence the judge is fed and re-runs the comparison.
+   that the suite missed. The judge reads the approved golden questions as evidence directly; the
+   owner's **evidence ablation** re-judges the gold set with and without that evidence to measure whether it helps.
 5. **Golden set.** Anyone can judge a trace on the *Golden set* page. Judgments are stored by role (visitor/owner), and
    owner judgments can add an answer to the golden set. With source *golden*, the owner reviews golden-set test
    answers: agreeing with the scorer approves the question, correct SQL replaces its reference, and "bad question"

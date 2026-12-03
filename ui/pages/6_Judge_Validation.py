@@ -4,7 +4,7 @@ import streamlit as st
 
 from app.config import settings
 from app.evals.human import agreement, judge_feedback_summary, judgments_frame, missed_failures
-from app.evals.judge_validation import gold_set, latest_calibration, production_matrix
+from app.evals.judge_validation import confusion, gold_set, latest_ablation, production_matrix
 from components import owner_unlock, role
 from lib import api, setup, tiles, track, user_key
 
@@ -31,18 +31,19 @@ def pct(v):
 owner_unlock()
 is_owner = role() == "owner"
 gold = gold_set()
-cal = latest_calibration()
+abl = latest_ablation()
 
 # ---- confusion matrix ---------------------------------------------------------------------
 st.markdown("#### Confusion matrix")
-if cal:
-    m = cal["summary"]["with"]
-    st.caption(f"Latest calibration ({cal['created_at']:%b %d %H:%M} UTC): the judge with ground-truth evidence, as it "
-               "now runs in Chat. Wrong answers are the positive class.")
+if abl:
+    m = abl["summary"]["with"]
+    st.caption(f"Latest evidence ablation ({abl['created_at']:%b %d %H:%M} UTC): the judge with ground-truth evidence, "
+               "as it runs in Chat. Golden questions approved since then are already used in Chat, but show up here "
+               "only after the next run. Wrong answers are the positive class.")
 else:
     m = production_matrix()
-    st.caption("The live judge's stored verdicts on the gold set (only the answers it sampled). Calibrate to re-judge "
-               "the whole set. Wrong answers are the positive class.")
+    st.caption("The live judge's stored verdicts on the gold set (only the answers it sampled). Run the evidence "
+               "ablation to re-judge the whole set. Wrong answers are the positive class.")
 tiles([
     ("Recall", pct(m["recall"]), f"{m['tp']} of {m['tp'] + m['fn']} wrong answers caught", False, DEFS["recall"]),
     ("Precision", pct(m["precision"]), f"{m['fp']} false alarms", False, DEFS["precision"]),
@@ -53,14 +54,25 @@ tiles([
 st.dataframe(pd.DataFrame({"judge: failed": [m["tp"], m["fp"]], "judge: passed": [m["fn"], m["tn"]]},
                           index=["human: wrong", "human: correct"]), use_container_width=True)
 if not m["n"]:
-    st.info("No gold set to compare yet. Judge answers on the Golden set page as owner (correct / wrong), then calibrate.")
+    st.info("No gold set to compare yet. Judge answers on the Golden set page as owner (correct / wrong), then run the evidence ablation.")
 
 # ---- ablation ----------------------------------------------------------------------------
 st.markdown("#### Ablation: without vs with ground-truth evidence")
 st.caption("The same gold set judged twice: with the plain rubric, and with database records retrieved independently "
-           "of the agent (a reviewed golden reference query, or the canonical chain price index).")
-if cal:
-    w, wo = cal["summary"]["with"], cal["summary"]["without"]
+           "of the agent (a reviewed golden reference query, or the canonical chain price index). A measurement only: "
+           "the live judge always gets evidence when it can be retrieved, from the approved golden questions as they "
+           "are now.")
+if abl:
+    with_ev = [r for r in abl["rows"] if r.get("evidence")]
+    scope = st.radio("Answers", [f"Only answers that had evidence ({len(with_ev)})",
+                                 f"All gold-set answers ({len(abl['rows'])})"],
+                     horizontal=True, label_visibility="collapsed")
+    st.caption("Answers with no evidence get the same verdict both ways, which dilutes the difference on the whole set.")
+    if scope.startswith("Only"):
+        w, wo = (confusion([(r["human_wrong"], bool(r[mode])) for r in with_ev if r.get(mode) is not None])
+                 for mode in ("with", "without"))
+    else:
+        w, wo = abl["summary"]["with"], abl["summary"]["without"]
 
     def fmt(key, v):
         if v is None:
@@ -81,51 +93,52 @@ if cal:
                                "with evidence": [fmt(k, w[k]) for k, _ in keys],
                                "diff": [diff(k) for k, _ in keys]}, index=[label for _, label in keys]),
                  use_container_width=True)
-    changed = [r for r in cal["rows"] if r.get("without") != r.get("with")]
+    changed = [r for r in abl["rows"] if r.get("without") != r.get("with")]
     with st.expander(f"Verdicts that changed with evidence ({len(changed)})"):
         for r in changed:
             st.markdown(f"**{r['question']}**  \nhuman: {'wrong' if r['human_wrong'] else 'correct'} · "
                         f"without: {'failed' if r['without'] else 'passed'} → with: "
                         f"{'failed' if r['with'] else 'passed'} · evidence: {r.get('evidence') or '—'}")
             st.caption(r.get("with_reasoning") or "")
-    st.caption(f"Judge {cal['judge_model']} · evidence set: {len(cal['evidence'])} approved golden questions · "
-               f"cost \\${cal['cost_usd']:.2f}")
+    st.caption(f"Judge {abl['judge_model']} · evidence: {len(abl['evidence'])} approved golden questions at the time "
+               f"of the run · cost \\${abl['cost_usd']:.2f}")
 else:
-    st.info("No calibration yet.")
+    st.info("No evidence ablation yet.")
 
-status = api("GET", "/judge/calibrate/status") or {}
+status = api("GET", "/judge/ablation/status") or {}
 if is_owner:
     run, note = st.columns([1, 3], vertical_alignment="center")
-    note.caption(f"Updates the evidence the judge is fed (today's approved golden questions), then re-judges the "
-                 f"{len(gold)} gold-set answers without and with it, using the live judge ({settings.judge_model}). "
-                 "Charged to your daily budget.")
-    if run.button("🎯 Calibrate", type="primary", use_container_width=True,
+    note.caption(f"Re-judges the {len(gold)} gold-set answers without and with ground-truth evidence, using the live "
+                 f"judge ({settings.judge_model}), to measure whether the evidence helps. Changes nothing the judge "
+                 "uses. Charged to your daily budget.")
+    if run.button("🧪 Run evidence ablation", type="primary", use_container_width=True,
                   disabled=bool(status.get("running")) or not gold):
-        r = httpx.post(settings.api_url + "/judge/calibrate", json={"user_key": user_key()},
+        r = httpx.post(settings.api_url + "/judge/ablation", json={"user_key": user_key()},
                        headers={"X-Admin-Key": settings.admin_key or ""}, timeout=30)
         if r.status_code >= 400:
             st.error(str(r.json().get("detail", r.text)).replace("$", "\\$"))
         else:
-            st.session_state.cal_was_running = True
-            track("calibrate_run", page="Judge validation")
+            st.session_state.abl_was_running = True
+            track("ablation_run", page="Judge validation")
             st.rerun()
 else:
-    st.caption("Only the owner can calibrate the judge.")
+    st.caption("Only the owner can run the evidence ablation.")
 
 
 @st.fragment(run_every=3 if status.get("running") else None)
-def cal_progress() -> None:
-    cur = api("GET", "/judge/calibrate/status") or {}
+def ablation_progress() -> None:
+    cur = api("GET", "/judge/ablation/status") or {}
     if cur.get("running"):
-        st.session_state.cal_was_running = True
-        st.progress(cur["done"] / max(cur["total"], 1), text=f"Calibrating… {cur['done']}/{cur['total']} judge calls")
-    elif st.session_state.pop("cal_was_running", False):
+        st.session_state.abl_was_running = True
+        st.progress(cur["done"] / max(cur["total"], 1),
+                    text=f"Running the evidence ablation… {cur['done']}/{cur['total']} judge calls")
+    elif st.session_state.pop("abl_was_running", False):
         st.rerun()
     if cur.get("last_error"):
-        st.error(f"The last calibration failed: {cur['last_error']}")
+        st.error(f"The last evidence ablation failed: {cur['last_error']}")
 
 
-cal_progress()
+ablation_progress()
 
 # ---- human feedback ----------------------------------------------------------------------
 st.markdown("#### Human feedback")
