@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-04T08:23:38+00:00",
+  "fetched_at": "2026-12-05T00:09:07+00:00",
   "chains": {
     "Shufersal": {
       "ok": true,
@@ -10,7 +10,7 @@
       "price_rows_raw": 270498,
       "price_files": 40,
       "published_at": "2026-12-04T01:39",
-      "price_rows": 8651,
+      "price_rows": 8622,
       "latest_price_update": "2026-12-03T14:00:00"
     },
     "Rami Levy": {
@@ -19,10 +19,10 @@
       "stores_missing_city_field": 3,
       "stores_city_unresolved": 2,
       "stores_selected": 6,
-      "price_rows_raw": 641183,
-      "price_files": 63,
-      "published_at": "2026-12-04T08:11",
-      "price_rows": 10881,
+      "price_rows_raw": 389444,
+      "price_files": 36,
+      "published_at": "2026-12-05T00:11",
+      "price_rows": 10880,
       "latest_price_update": "2026-12-03T13:10:58.000"
     },
     "Super Yuda": {
@@ -31,10 +31,10 @@
       "stores_missing_city_field": 0,
       "stores_city_unresolved": 0,
       "stores_selected": 2,
-      "price_rows_raw": 37919,
-      "price_files": 7,
-      "published_at": "2026-12-03T23:00",
-      "price_rows": 3239,
+      "price_rows_raw": 48365,
+      "price_files": 9,
+      "published_at": "2026-12-04T23:29",
+      "price_rows": 3240,
       "latest_price_update": "2026-12-03T09:35:08.000"
     },
     "Yohananof": {
@@ -43,22 +43,20 @@
       "stores_missing_city_field": 51,
       "stores_city_unresolved": 10,
       "stores_selected": 3,
-      "price_rows_raw": 225810,
+      "price_rows_raw": 225671,
       "price_files": 21,
-      "published_at": "2026-12-03T22:40",
-      "price_rows": 5668,
+      "published_at": "2026-12-04T22:40",
+      "price_rows": 5665,
       "latest_price_update": "2026-12-03T12:16:00"
     },
     "Osher Ad": {
-      "ok": true,
-      "stores_total": 24,
-      "stores_missing_city_field": 0,
-      "stores_city_unresolved": 0,
-      "stores_selected": 4,
-      "price_rows_raw": 79582,
-      "price_files": 13,
+      "ok": false,
+      "error": "prices: no PriceFull files for the picked stores",
+      "carried_from": "2026-12-04T08:23:38+00:00",
       "published_at": "2026-12-04T06:00",
-      "price_rows": 5320,
+      "stores_total": 24,
+      "stores_selected": 4,
+      "price_rows": 5332,
       "latest_price_update": "2026-12-04T07:38:41.000"
     },
     "Tiv Taam": {
@@ -67,23 +65,23 @@
       "stores_missing_city_field": 0,
       "stores_city_unresolved": 0,
       "stores_selected": 4,
-      "price_rows_raw": 342839,
+      "price_rows_raw": 343127,
       "price_files": 23,
-      "published_at": "2026-12-03T22:40",
-      "price_rows": 7128,
-      "latest_price_update": "2026-12-03T18:32:00"
+      "published_at": "2026-12-04T22:40",
+      "price_rows": 7122,
+      "latest_price_update": "2026-12-04T15:00:00"
     },
     "Yellow": {
       "ok": true,
       "stores_total": 242,
       "stores_missing_city_field": 1,
       "stores_city_unresolved": 1,
-      "stores_selected": 6,
-      "price_rows_raw": 65327,
-      "price_files": 38,
-      "published_at": "2026-12-03T22:35",
-      "price_rows": 2436,
-      "latest_price_update": "2026-12-02T00:03:01.000"
+      "stores_selected": 5,
+      "price_rows_raw": 63461,
+      "price_files": 36,
+      "published_at": "2026-12-04T22:35",
+      "price_rows": 2211,
+      "latest_price_update": "2026-12-02T00:03:03.000"
     },
     "King Store": {
       "ok": true,
@@ -91,10 +89,10 @@
       "stores_missing_city_field": 22,
       "stores_city_unresolved": 9,
       "stores_selected": 6,
-      "price_rows_raw": 1041487,
-      "price_files": 247,
-      "published_at": "2026-12-04T03:12",
-      "price_rows": 5939,
+      "price_rows_raw": 1048912,
+      "price_files": 251,
+      "published_at": "2026-12-05T00:10",
+      "price_rows": 5944,
       "latest_price_update": "2026-12-04T01:57:00.000"
     }
   },
@@ -104,8 +102,8 @@
     "Jerusalem"
   ],
   "n_products": 2000,
-  "n_prices": 49262,
-  "n_promos": 30074,
+  "n_prices": 49016,
+  "n_promos": 28752,
   "freshness": {
     "full": true,
     "served": [
