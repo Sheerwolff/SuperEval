@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-13T00:30:33+00:00",
+  "fetched_at": "2026-12-14T05:18:52+00:00",
   "chains": {
     "Shufersal": {
       "ok": true,
@@ -7,23 +7,23 @@
       "stores_missing_city_field": 6,
       "stores_city_unresolved": 2,
       "stores_selected": 6,
-      "price_rows_raw": 270577,
+      "price_rows_raw": 270876,
       "price_files": 40,
-      "published_at": "2026-12-12T01:40",
-      "price_rows": 8625,
-      "latest_price_update": "2026-12-10T23:21:00"
+      "published_at": "2026-12-14T01:40",
+      "price_rows": 8579,
+      "latest_price_update": "2026-12-13T21:59:00"
     },
     "Rami Levy": {
       "ok": true,
       "stores_total": 99,
       "stores_missing_city_field": 3,
       "stores_city_unresolved": 2,
-      "stores_selected": 5,
-      "price_rows_raw": 365442,
-      "price_files": 35,
-      "published_at": "2026-12-13T00:11",
-      "price_rows": 8963,
-      "latest_price_update": "2026-12-11T11:00:48.000"
+      "stores_selected": 6,
+      "price_rows_raw": 654248,
+      "price_files": 65,
+      "published_at": "2026-12-14T05:11",
+      "price_rows": 10894,
+      "latest_price_update": "2026-12-13T20:47:48.000"
     },
     "Super Yuda": {
       "ok": true,
@@ -31,11 +31,11 @@
       "stores_missing_city_field": 0,
       "stores_city_unresolved": 0,
       "stores_selected": 2,
-      "price_rows_raw": 37911,
+      "price_rows_raw": 37917,
       "price_files": 7,
-      "published_at": "2026-12-12T23:00",
-      "price_rows": 3242,
-      "latest_price_update": "2026-12-11T12:20:47.000"
+      "published_at": "2026-12-13T23:00",
+      "price_rows": 3264,
+      "latest_price_update": "2026-12-13T06:46:57.000"
     },
     "Yohananof": {
       "ok": true,
@@ -43,21 +43,23 @@
       "stores_missing_city_field": 51,
       "stores_city_unresolved": 10,
       "stores_selected": 3,
-      "price_rows_raw": 224596,
+      "price_rows_raw": 224581,
       "price_files": 21,
-      "published_at": "2026-12-12T22:40",
-      "price_rows": 5649,
-      "latest_price_update": "2026-12-11T12:25:00"
+      "published_at": "2026-12-13T22:40",
+      "price_rows": 5655,
+      "latest_price_update": "2026-12-13T13:35:00"
     },
     "Osher Ad": {
-      "ok": false,
-      "error": "prices: no PriceFull files for the picked stores",
-      "carried_from": "2026-12-12T08:25:23+00:00",
-      "published_at": "2026-12-12T06:00",
+      "ok": true,
       "stores_total": 24,
-      "stores_selected": 4,
-      "price_rows": 5346,
-      "latest_price_update": "2026-12-09T15:23:02.000"
+      "stores_missing_city_field": 0,
+      "stores_city_unresolved": 0,
+      "stores_selected": 1,
+      "price_rows_raw": 5948,
+      "price_files": 1,
+      "published_at": "2026-12-14T05:00",
+      "price_rows": 1298,
+      "latest_price_update": "2026-11-25T06:07:42.000"
     },
     "Tiv Taam": {
       "ok": true,
@@ -65,22 +67,22 @@
       "stores_missing_city_field": 0,
       "stores_city_unresolved": 0,
       "stores_selected": 4,
-      "price_rows_raw": 343813,
-      "price_files": 23,
-      "published_at": "2026-12-12T22:40",
-      "price_rows": 7111,
-      "latest_price_update": "2026-12-11T10:15:00"
+      "price_rows_raw": 686252,
+      "price_files": 46,
+      "published_at": "2026-12-14T01:17",
+      "price_rows": 7158,
+      "latest_price_update": "2026-12-13T17:54:00"
     },
     "Yellow": {
       "ok": true,
       "stores_total": 242,
       "stores_missing_city_field": 1,
       "stores_city_unresolved": 1,
-      "stores_selected": 6,
-      "price_rows_raw": 65362,
-      "price_files": 38,
-      "published_at": "2026-12-12T22:35",
-      "price_rows": 2393,
+      "stores_selected": 5,
+      "price_rows_raw": 63988,
+      "price_files": 37,
+      "published_at": "2026-12-13T22:35",
+      "price_rows": 1916,
       "latest_price_update": "2026-12-09T00:03:01.000"
     },
     "King Store": {
@@ -89,11 +91,11 @@
       "stores_missing_city_field": 22,
       "stores_city_unresolved": 9,
       "stores_selected": 6,
-      "price_rows_raw": 1040939,
-      "price_files": 251,
-      "published_at": "2026-12-13T00:14",
-      "price_rows": 5921,
-      "latest_price_update": "2026-12-12T01:56:00.000"
+      "price_rows_raw": 1031873,
+      "price_files": 247,
+      "published_at": "2026-12-14T02:08",
+      "price_rows": 6005,
+      "latest_price_update": "2026-12-14T02:04:00.000"
     }
   },
   "cities": [
@@ -102,8 +104,8 @@
     "Jerusalem"
   ],
   "n_products": 2000,
-  "n_prices": 47250,
-  "n_promos": 25731,
+  "n_prices": 44769,
+  "n_promos": 24401,
   "freshness": {
     "full": true,
     "served": [
