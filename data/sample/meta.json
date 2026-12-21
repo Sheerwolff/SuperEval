@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-20T05:36:12+00:00",
+  "fetched_at": "2026-12-20T23:49:29+00:00",
   "chains": {
     "Shufersal": {
       "ok": true,
@@ -10,73 +10,71 @@
       "price_rows_raw": 284925,
       "price_files": 42,
       "published_at": "2026-12-20T01:40",
-      "price_rows": 8556,
+      "price_rows": 8586,
       "latest_price_update": "2026-12-18T07:57:00"
     },
     "Rami Levy": {
-      "ok": true,
-      "stores_total": 99,
-      "stores_missing_city_field": 3,
-      "stores_city_unresolved": 2,
-      "stores_selected": 4,
-      "price_rows_raw": 274983,
-      "price_files": 29,
+      "ok": false,
+      "error": "prices: no PriceFull files for the picked stores",
+      "carried_from": "2026-12-20T05:36:12+00:00",
       "published_at": "2026-12-20T05:11",
-      "price_rows": 7065,
+      "stores_total": 99,
+      "stores_selected": 4,
+      "price_rows": 6878,
       "latest_price_update": "2026-12-18T09:01:17.000"
     },
     "Super Yuda": {
       "ok": false,
-      "error": "prices: no PriceFull files for the picked stores",
-      "carried_from": "2026-12-19T01:39:19+00:00",
-      "published_at": "2026-12-18T23:29",
       "stores_total": 26,
-      "stores_selected": 2,
-      "price_rows": 3272,
-      "latest_price_update": "2026-12-18T11:22:04.000"
+      "stores_missing_city_field": 0,
+      "stores_city_unresolved": 0,
+      "stores_from": "2026-12-19T01:39:19+00:00",
+      "error": "prices: no PriceFull files for the picked stores; previous prices 48h old (limit 45h), dropped",
+      "price_rows": 0,
+      "latest_price_update": null,
+      "stores_selected": 0
     },
     "Yohananof": {
       "ok": false,
-      "error": "prices: no PriceFull files for the picked stores",
-      "carried_from": "2026-12-19T01:39:19+00:00",
-      "published_at": "2026-12-18T22:40",
       "stores_total": 52,
-      "stores_selected": 3,
-      "price_rows": 5648,
-      "latest_price_update": "2026-12-18T09:13:00"
+      "stores_missing_city_field": 52,
+      "stores_city_unresolved": 10,
+      "error": "prices: no PriceFull files for the picked stores",
+      "price_rows": 0,
+      "latest_price_update": null,
+      "stores_selected": 0
     },
     "Osher Ad": {
-      "ok": true,
-      "stores_total": 24,
-      "stores_missing_city_field": 0,
-      "stores_city_unresolved": 0,
-      "stores_from": "2026-12-19T21:39:24+00:00",
-      "stores_selected": 1,
-      "price_rows_raw": 5923,
-      "price_files": 1,
+      "ok": false,
+      "error": "prices: no PriceFull files for the picked stores",
+      "carried_from": "2026-12-20T05:36:12+00:00",
       "published_at": "2026-12-20T05:00",
-      "price_rows": 1297,
+      "stores_total": 24,
+      "stores_selected": 1,
+      "price_rows": 1469,
       "latest_price_update": "2026-12-15T17:24:10.000"
     },
     "Tiv Taam": {
       "ok": false,
-      "error": "prices: no PriceFull files for the picked stores",
-      "carried_from": "2026-12-19T01:39:19+00:00",
-      "published_at": "2026-12-18T22:40",
       "stores_total": 54,
-      "stores_selected": 4,
-      "price_rows": 7161,
-      "latest_price_update": "2026-12-17T16:26:00"
+      "stores_missing_city_field": 0,
+      "stores_city_unresolved": 0,
+      "stores_from": "2026-12-19T01:39:19+00:00",
+      "error": "prices: no PriceFull files for the picked stores",
+      "price_rows": 0,
+      "latest_price_update": null,
+      "stores_selected": 0
     },
     "Yellow": {
       "ok": false,
-      "error": "prices: no PriceFull files for the picked stores",
-      "carried_from": "2026-12-19T01:39:19+00:00",
-      "published_at": "2026-12-18T22:35",
       "stores_total": 242,
-      "stores_selected": 6,
-      "price_rows": 2441,
-      "latest_price_update": "2026-12-09T00:03:01.000"
+      "stores_missing_city_field": 1,
+      "stores_city_unresolved": 1,
+      "stores_from": "2026-12-19T01:39:19+00:00",
+      "error": "prices: no PriceFull files for the picked stores",
+      "price_rows": 0,
+      "latest_price_update": null,
+      "stores_selected": 0
     },
     "King Store": {
       "ok": true,
@@ -84,11 +82,11 @@
       "stores_missing_city_field": 22,
       "stores_city_unresolved": 9,
       "stores_selected": 6,
-      "price_rows_raw": 1037619,
-      "price_files": 251,
-      "published_at": "2026-12-20T02:08",
-      "price_rows": 6012,
-      "latest_price_update": "2026-12-20T02:00:00.000"
+      "price_rows_raw": 1030878,
+      "price_files": 252,
+      "published_at": "2026-12-21T00:17",
+      "price_rows": 5726,
+      "latest_price_update": "2026-12-20T10:29:03.000"
     }
   },
   "cities": [
@@ -97,22 +95,23 @@
     "Jerusalem"
   ],
   "n_products": 2000,
-  "n_prices": 41452,
-  "n_promos": 23956,
+  "n_prices": 22659,
+  "n_promos": 8765,
   "freshness": {
-    "full": true,
+    "full": false,
     "served": [
       "King Store",
       "Osher Ad",
       "Rami Levy",
-      "Shufersal",
-      "Super Yuda",
-      "Tiv Taam",
-      "Yellow",
-      "Yohananof"
+      "Shufersal"
     ],
     "expired": [],
-    "problems": []
+    "problems": [
+      "Super Yuda: missing",
+      "Tiv Taam: missing",
+      "Yellow: missing",
+      "Yohananof: missing"
+    ]
   },
   "sample": true
 }
